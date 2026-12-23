@@ -91,8 +91,8 @@ private func points(_ path: CGPath) -> [CGPoint] {
 private let collections = URL(filePath: #filePath).deletingLastPathComponent()
     .appending(path: "../../research/original/app/F00170F8/Contents/Resources/Collections").standardizedFileURL
 
-@Test(.enabled(if: FileManager.default.fileExists(atPath: collections.path))) func theOldCollectionOpens() throws {
-    let items = try PrintShopCollection(Data(contentsOf: collections.appending(path: "GR080409.grc"))).items
-    #expect(items.count == 134)
-    for item in items { #expect((try? item.art().shapes.isEmpty) == false, "\(item.number)") }
+@Test(.enabled(if: FileManager.default.fileExists(atPath: collections.path))) func theOldCollectionsOpen() throws {
+    let library = try ArtLibrary(collections)
+    #expect(library.items.count == 17174)
+    for (index, item) in library.items.enumerated() where index % 60 == 0 { #expect(library.thumbnail(item, pixels: 16) != nil, "\(item.id)") }
 }

@@ -3,7 +3,7 @@ import Testing
 @testable import FanfoldKit
 
 /// Writes made-up Print Shop files, record by record, as `PrintShopFile.swift` describes them.
-private struct Old {
+struct Old {
     var name: String
     var data = Data()
     var children: [Old] = []

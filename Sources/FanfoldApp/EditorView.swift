@@ -17,12 +17,23 @@ struct EditorView: View {
     }
 
     var body: some View {
-        Canvas(package: $package, editor: editor, state: state, selection: state.selection, day: state.day, editing: state.editing, zoom: state.zoom)
+        HStack(spacing: 0) {
+            if state.showsArt {
+                ArtBrowser { editor.addArt($0) }.frame(width: 290)
+                Divider()
+            }
+            Canvas(package: $package, editor: editor, state: state, selection: state.selection, day: state.day, editing: state.editing,
+                   zoom: state.zoom)
+        }
             .inspector(isPresented: $showsInspector) {
                 Inspector(package: $package, state: state)
                     .inspectorColumnWidth(min: 250, ideal: 280)
             }
             .toolbar {
+                ToolbarItem {
+                    Toggle("Art", systemImage: "photo.stack", isOn: Bindable(state).showsArt).help("Show or hide the art library")
+                }
+                ToolbarSpacer(.fixed)
                 ToolbarItemGroup {
                     Button("Text", systemImage: "textformat") { editor.addText() }
                         .help("Add a text box")

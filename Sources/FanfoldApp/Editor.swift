@@ -10,6 +10,8 @@ final class EditorState {
     /// The day chosen in the selected calendar.
     var day: String?
     var editing: TextTarget?
+    /// Whether the art library is beside the page.
+    var showsArt = false
     /// Screen size against paper size; nil fits the page in the window.
     var zoom: Double?
     /// The size it has now, kept by the canvas.
@@ -45,6 +47,16 @@ struct Editor {
             guard let id = package.wrappedValue.addPicture(try Data(contentsOf: url), type: url.pathExtension) else {
                 throw CocoaError(.fileReadCorruptFile, userInfo: [NSURLErrorKey: url])
             }
+            state.select(id)
+        } catch {
+            NSAlert(error: error).runModal()
+        }
+    }
+
+    func addArt(_ item: ArtItem) {
+        do {
+            guard let art = try ArtStore.shared.library?.picture(item) else { return }
+            guard let id = package.wrappedValue.addPicture(art.data, type: art.type) else { throw CocoaError(.fileReadCorruptFile) }
             state.select(id)
         } catch {
             NSAlert(error: error).runModal()
@@ -114,6 +126,8 @@ struct EditorCommands: Commands {
             EditorItem("Duplicate Object", needsSelection: true) { $0.duplicate() }.keyboardShortcut("d")
         }
         CommandGroup(before: .toolbar) {
+            EditorItem("Show or Hide Art") { $0.state.showsArt.toggle() }.keyboardShortcut("a", modifiers: [.command, .shift])
+            Divider()
             EditorItem("Zoom In") { $0.zoom(by: 1.25) }.keyboardShortcut("+")
             EditorItem("Zoom Out") { $0.zoom(by: 0.8) }.keyboardShortcut("-")
             EditorItem("Fit Page in Window") { $0.state.zoom = nil }.keyboardShortcut("0")
@@ -123,6 +137,7 @@ struct EditorCommands: Commands {
         CommandMenu("Insert") {
             EditorItem("Text Box") { $0.addText() }.keyboardShortcut("t", modifiers: [.command, .option])
             EditorItem("Picture…") { $0.addPicture() }.keyboardShortcut("i", modifiers: [.command, .option])
+            EditorItem("Art…") { $0.state.showsArt = true }
             EditorItem("Month Calendar") { $0.addCalendar() }
         }
         CommandMenu("Arrange") {

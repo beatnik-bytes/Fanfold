@@ -79,6 +79,7 @@ private final class CenteringClipView: NSClipView {
 /// The page, edited directly. Its coordinates are the page's: points from the paper's top left corner.
 final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
     static let desk: CGFloat = 28
+    static let jpeg = NSPasteboard.PasteboardType("public.jpeg")
     static let objectType = NSPasteboard.PasteboardType("com.beatnik-bytes.fanfold.object")
 
     var package: ProjectPackage
@@ -109,7 +110,7 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
         self.state = state
         self.edit = edit
         super.init(frame: .zero)
-        registerForDraggedTypes([.fileURL, .png, .tiff, .pdf])
+        registerForDraggedTypes([.fileURL, .png, .tiff, .pdf, Self.jpeg])
         update()
     }
 
@@ -401,8 +402,8 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
                     added = package.addPicture(data, type: url.pathExtension, at: point) ?? added
                 }
             }
-        } else if let type = pasteboard.availableType(from: [.pdf, .png, .tiff]), let data = pasteboard.data(forType: type) {
-            let name = type == .pdf ? "pdf" : type == .png ? "png" : "tiff"
+        } else if let type = pasteboard.availableType(from: [.pdf, Self.jpeg, .png, .tiff]), let data = pasteboard.data(forType: type) {
+            let name = [.pdf: "pdf", Self.jpeg: "jpg", .png: "png"][type] ?? "tiff"
             change("add picture") { added = $0.addPicture(data, type: name, at: point) }
         } else if let text = pasteboard.string(forType: .string), !text.isEmpty {
             change("paste text") { package in

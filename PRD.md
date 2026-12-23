@@ -1,6 +1,6 @@
 # Fanfold: design
 
-**Status:** agreed to start, 2026-12-22; M0, M1 and M2 are done. The user chose "Fanfold" as the name for now
+**Status:** agreed to start, 2026-12-22; M0 to M3 are done. The user chose "Fanfold" as the name for now
 (2026-12-23). It was checked with light web searches only, not as a trademark.
 
 ## 1. What it is
@@ -82,9 +82,9 @@ Checked against the files here with the scripts in `research/`. "Known" was test
 
 | Source | Contents | State |
 |---|---|---|
-| `GR04`, `GR08` collections | 6,372 vector pictures with names, categories, keywords | drawings solved; names, categories and keywords readable |
-| `PHOTOS2/` | 10,851 JPEGs in category folders; most 400 to 999 px wide | usable now; good to about 2 to 3 inches in print |
-| `PH*` collections | more photos (JPEG) | same container; not indexed yet |
+| `GR04`, `GR08` collections | 6,372 vector pictures with names, categories, keywords | in the art library |
+| `PHOTOS2/` | 10,851 JPEGs in category folders; most 400 to 999 px wide | in the art library; good to about 2 to 3 inches in print |
+| `PH*` collections | names, categories and keywords of the 10,802 photos, with 200-pixel previews and each photo's path in `PHOTOS2/` | in the art library |
 | Borders, lines, backgrounds, layouts, QuickStart designs | `.brc .lnc .bkc .lyc .rmc` | same container; contents not decoded |
 | Fonts | 243 `.dfont` files | to check: that macOS 27 still loads them |
 | `COLLEXNS2/` | **empty**, on the original art CD too | nothing to recover: the CD and this copy match by file name and size |
@@ -104,6 +104,12 @@ Checked against the files here with the scripts in `research/`. "Known" was test
 
 **Import promise:** an old project opens as an editable document with its text, dates and art in place. It is never
 written back. Anything not understood is listed in an import report, not dropped silently.
+
+**Collections (`.grc`), solved 2026-12-23.** `CONT` holds `GRHD` (its children are the items), `CTGR`, `NAMS` and `GKWC`. An item, little-endian:
+number (4 bytes), form (2; 0 square, 1 wide, 2 tall, 11 photo, 23 cut-out photo), category (2), offset of its name in `NAMS` (4), offset of its
+keywords in `GKWC` (4; a length, then zero-terminated words). A drawing starts at byte 36. A photo has its preview's length at 24 and the JPEG
+preview at 28; after that, four `ff` bytes and the full photo's path within `PHOTOS2`. `CTGR` is a count, then per category its id twice (2 bytes
+each) and its name; ids that are multiples of 100 are groups, and the ones after them belong to them.
 
 ## 6. Dot-matrix printing
 
@@ -138,7 +144,7 @@ Each ends with something to try, and tests that fail without the work.
 | M0 | Project, kit, empty document app | `./build.sh --dmg` makes an app that opens, saves, reopens |
 | M1 (done) | Editor, text, images, **month calendar**, printing | a new October calendar can be made and printed |
 | M2 (done) | **`.psf` import** without vector art | all 45 open; October 2008 matches its PDF in text, dates, layout |
-| M3 | Clip-art decoder, art library with search | the pumpkin and harvest corn match the PDF; library searchable |
+| M3 (done) | Clip-art decoder, art library with search | the pumpkin and harvest corn match the PDF; library searchable |
 | M4 | **Greeting cards**, headline shapes | a quarter-fold card prints and folds correctly |
 | M5 | **Banners**, tiled | a banner tapes together with aligned seams |
 | M6 | **Dot matrix**, retro mode | the ESC/P bytes draw back to the right image; on paper only if a printer turns up |

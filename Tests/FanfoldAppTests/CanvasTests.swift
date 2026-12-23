@@ -71,6 +71,20 @@ private func near(_ a: CGPoint?, _ b: CGPoint) -> Bool { a.map { hypot($0.x - b.
 /// through, hiding failures.
 @MainActor
 final class CanvasTests: XCTestCase {
+    func testDroppingAPhoto() throws {
+        let bench = Bench(ProjectPackage())
+        let context = try XCTUnwrap(CGContext(data: nil, width: 40, height: 20, bitsPerComponent: 8, bytesPerRow: 0,
+                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        let image = NSBitmapImageRep(cgImage: try XCTUnwrap(context.makeImage()))
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.setData(image.representation(using: .jpeg, properties: [:]), forType: CanvasView.jpeg)
+        XCTAssertTrue(bench.canvas.registeredDraggedTypes.contains(CanvasView.jpeg))
+        XCTAssertTrue(bench.canvas.insert(from: pasteboard, at: CGPoint(x: 100, y: 200)))
+        XCTAssertEqual(bench.saved.project.objects.first?.frame.center, CGPoint(x: 100, y: 200))
+        XCTAssertEqual(bench.saved.media.keys.first?.hasSuffix(".jpg"), true)
+    }
+
     func testTypingInMixedTextKeepsItsLooks() throws {
         let (plain, loud) = (TextStyle(size: 12), TextStyle(size: 18, bold: true, color: .red))
         let box = TextBox(StyledText(pieces: [("Letter C\n", plain), ("Pictures", loud)]))

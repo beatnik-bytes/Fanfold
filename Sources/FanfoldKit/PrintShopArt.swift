@@ -284,27 +284,52 @@ public struct PrintShopArt {
     }
 }
 
-/// A collection of clip art of the old app (`.grc`).
-public struct PrintShopCollection {
-    public struct Item {
+/// A collection of clip art or photos of the old app (`.grc`): the items' names, categories and keywords, and where in the file they are.
+public struct PrintShopCollection: Sendable {
+    public struct Item: Sendable {
         public let number: Int
-        /// 0 for square, 1 for wide, 2 for tall, by the old app's numbering.
+        /// 0 for square, 1 for wide, 2 for tall, 11 for a photo, 23 for a photo of a thing cut out, by the old app's numbering.
         public let form: Int
-        fileprivate let data: Bytes
+        public let category: Int
+        public let name: String
+        public let keywords: [String]
+        public let start: Int
+        public let length: Int
 
-        public func art() throws -> PrintShopArt { try PrintShopArt(data) }
+        public var isPhoto: Bool { form == 11 || form == 23 }
     }
 
     public let items: [Item]
+    public let categories: [Int: String]
 
     public init(_ file: Data) throws {
-        func find(_ record: PrintShopRecord) -> PrintShopRecord? {
-            if record.data.count == 8, !record.children.isEmpty { return record }
-            return record.children.lazy.compactMap(find).first
+        let contents = try PrintShopRecord(file: file).child("CONT")
+        let names = try contents.child("NAMS").data, keywords = try contents.child("GKWC").data, table = try contents.child("CTGR").data
+        /// Up to its zero byte.
+        func string(_ data: Bytes, _ start: Int) throws -> String {
+            guard data.bytes.indices.contains(start) else { throw PrintShopArt.damaged("no name at \(start)") }
+            return String(bytes: data.bytes[start...].prefix { $0 != 0 }, encoding: .macOSRoman) ?? ""
         }
-        guard let table = find(try PrintShopRecord(file: file)) else { throw PrintShopArt.damaged("no item table") }
-        items = try table.children.filter { $0.data.count >= 52 }.map {
-            Item(number: try $0.data.long(0), form: try $0.data.short(4), data: try $0.data.slice(36, $0.data.count - 36))
+        var categories: [Int: String] = [:], at = 4
+        for _ in 0..<(try table.long(0)) {
+            let end = try table.slice(at + 4, table.count - at - 4).bytes.firstIndex(of: 0) ?? 0
+            categories[try table.short(at)] = try string(table, at + 4)
+            at += 5 + end
         }
+        self.categories = categories
+        items = try contents.child("GRHD").children.filter { $0.data.count >= 28 }.map { record in
+            let at = try record.data.long(12)
+            let words = try keywords.slice(at + 4, try keywords.long(at)).bytes.split(separator: 0).map { String(bytes: $0, encoding: .macOSRoman) ?? "" }
+            return Item(number: try record.data.long(0), form: try record.data.short(4), category: try record.data.short(6),
+                        name: try string(names, try record.data.long(8)), keywords: words, start: record.start, length: record.data.count)
+        }
+    }
+
+    /// A photo's data holds a JPEG preview, 200 pixels at most, and where the photo is in the art CD's folder PHOTOS2, as in "Animals\\Pets\\CATS2.JPG".
+    static func photo(_ data: Bytes) throws -> (preview: Bytes, path: String?) {
+        let length = try data.long(24), rest = try data.slice(28 + length, data.count - 28 - length).bytes
+        let mark = rest.indices.dropLast(4).first { rest[$0..<($0 + 4)].allSatisfy { $0 == 255 } }
+        let path = mark.flatMap { String(bytes: rest[($0 + 4)...].prefix { $0 != 0 }, encoding: .macOSRoman) }
+        return (try data.slice(28, length), path?.replacing("\\", with: "/"))
     }
 }

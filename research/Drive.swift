@@ -106,6 +106,30 @@ enum Drive {
         check("the old file is untouched", (try? Data(contentsOf: old)) == before)
     }
 
+    /// Needs the art copied before; see fanfold-tool copy-art.
+    static func useArt(_ window: NSWindow, _ canvas: CanvasView) async {
+        canvas.state.showsArt = true
+        await pause(4)
+        guard ArtStore.shared.library != nil else { picture(window, "no-art"); return print("note no art copied") }
+        picture(window, "art")
+        guard let field = find(NSTextField.self, in: window.contentView), field.isEditable else { return check("the art has a search field", false) }
+        window.makeFirstResponder(field)
+        field.currentEditor()?.insertText("snowman")
+        await pause(2)
+        picture(window, "art-search")
+        let count = canvas.package.project.objects.count
+        // The first picture.
+        let place = field.convert(CGPoint(x: 40, y: field.isFlipped ? field.bounds.maxY + 130 : -130), to: nil)
+        click(window, place, clicks: 1)
+        click(window, place, clicks: 2)
+        await pause(1)
+        check("a double-click puts art on the page", canvas.package.project.objects.count == count + 1)
+        picture(window, "art-added")
+        canvas.edit { package in if let last = package.project.objects.last { package[last.id] = nil } }
+        canvas.state.showsArt = false
+        await pause()
+    }
+
     static func run() async {
         await pause(2)
         NSApp.activate()
@@ -137,6 +161,7 @@ enum Drive {
         func text(_ day: Int) -> String {
             canvas.package.text(of: .day(month.id, MonthCalendar.key(year: 2026, month: 10, day: day))) ?? "none"
         }
+        await useArt(window, canvas)
         guard let place = CalendarLayout(calendar, in: month.frame).days.first(where: { $0.cell.isInMonth && $0.cell.day == 14 }) else { return }
         click(window, canvas.convert(place.frame.center, to: nil), clicks: 1)
         click(window, canvas.convert(place.frame.center, to: nil), clicks: 2)

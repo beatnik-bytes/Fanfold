@@ -2,7 +2,7 @@ import Foundation
 
 /// Diagnostic lines by topic, off unless named in FANFOLD_TRACE ("document,render", or "all"). They go to stderr.
 public enum Trace: String, CaseIterable, Sendable {
-    case document, render, edit, print, importing = "import"
+    case document, render, edit, print, art, importing = "import"
 
     private static let enabled = topics(in: ProcessInfo.processInfo.environment["FANFOLD_TRACE"])
 

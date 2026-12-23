@@ -9,6 +9,8 @@ struct PrintShopRecord {
 
     let name: String
     let data: Bytes
+    /// Where the data starts in the file.
+    let start: Int
     let children: [PrintShopRecord]
 
     static let photo = "\u{03}\u{16}\u{00}\u{01}"
@@ -27,6 +29,7 @@ struct PrintShopRecord {
         let count = try file.big(start + 24), size = try file.big(start + 28), offset = try file.big(start + 36)
         let length = try file.big(start + 40)
         let payload = start + 56
+        self.start = payload + (offset == 0xffff_ffff ? 0 : offset)
         data = offset == 0xffff_ffff ? Bytes([]) : try file.slice(payload + offset, length)
         self.name = name
         children = try (0..<count).map { index in
