@@ -71,6 +71,25 @@ private func near(_ a: CGPoint?, _ b: CGPoint) -> Bool { a.map { hypot($0.x - b.
 /// through, hiding failures.
 @MainActor
 final class CanvasTests: XCTestCase {
+    func testTypingInMixedTextKeepsItsLooks() throws {
+        let (plain, loud) = (TextStyle(size: 12), TextStyle(size: 18, bold: true, color: .red))
+        let box = TextBox(StyledText(pieces: [("Letter C\n", plain), ("Pictures", loud)]))
+        let object = PageObject(frame: CGRect(x: 100, y: 150, width: 200, height: 90), content: .text(box))
+        let bench = Bench(ProjectPackage(project: Project(objects: [object])))
+        try bench.click(CGPoint(x: 200, y: 190), clicks: 2)
+        let view = try XCTUnwrap(bench.canvas.textView)
+        func size(at index: Int) -> CGFloat? { (view.textStorage?.attribute(.font, at: index, effectiveRange: nil) as? NSFont)?.pointSize }
+        XCTAssertEqual(size(at: 0), 12)
+        view.insertText("!", replacementRange: NSRange(location: view.string.utf16.count, length: 0))
+        XCTAssertEqual(size(at: view.string.utf16.count - 1), 18)
+        view.insertText("D", replacementRange: NSRange(location: 8, length: 0))
+        XCTAssertEqual(size(at: 8), 12)
+        bench.canvas.stopEditing()
+        guard case .text(let saved)? = bench.saved[object.id]?.content else { return XCTFail("no text") }
+        XCTAssertEqual(saved.text, "Letter CD\nPictures!")
+        XCTAssertEqual(saved.runs, [StyleRun(length: 10, style: plain), StyleRun(length: 9, style: loud)])
+    }
+
     func testTypingInDaysAndTabbingOn() throws {
         let (bench, id, day) = try october()
         try bench.click(day(14), clicks: 2)

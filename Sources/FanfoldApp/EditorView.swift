@@ -4,12 +4,16 @@ import SwiftUI
 struct EditorView: View {
     @Binding var package: ProjectPackage
     let fileURL: URL?
+    let imported: Imported?
+    @Environment(\.newDocument) private var newDocument
     @State private var state = EditorState()
     @State private var showsInspector = true
     @State private var showsStart = false
+    @State private var showsNotes = false
+    @State private var found = WindowFinder.Found()
 
     private var editor: Editor {
-        Editor(package: $package, state: state, title: fileURL?.deletingPathExtension().lastPathComponent ?? "Untitled")
+        Editor(package: $package, state: state, title: fileURL?.deletingPathExtension().lastPathComponent ?? imported?.name ?? "Untitled")
     }
 
     var body: some View {
@@ -34,11 +38,26 @@ struct EditorView: View {
                 }
             }
             .frame(minWidth: 640, minHeight: 480)
-            .onAppear { showsStart = fileURL == nil && package == ProjectPackage() }
+            .background { WindowFinder(found: found, name: imported?.name) }
+            .onAppear {
+                showsStart = fileURL == nil && package == ProjectPackage() && imported == nil
+                showsNotes = imported?.notes.isEmpty == false
+            }
+            .alert("Some things differ from the old project", isPresented: $showsNotes) {
+            } message: {
+                Text((imported?.notes ?? []).joined(separator: "\n\n"))
+            }
             .sheet(isPresented: $showsStart) {
                 StartView { project in
                     if let project { package.project = project }
                     showsStart = false
+                } importOld: {
+                    // This empty document was only a way here. (SwiftUI's dismiss does nothing to it.)
+                    let empty = found.document
+                    if OldProjects.choose(newDocument) {
+                        showsStart = false
+                        empty?.close()
+                    }
                 }
             }
     }
@@ -47,6 +66,7 @@ struct EditorView: View {
 /// What a new document asks first.
 private struct StartView: View {
     let start: (Project?) -> Void
+    let importOld: () -> Void
 
     var body: some View {
         VStack(spacing: 20) {
@@ -58,6 +78,7 @@ private struct StartView: View {
                 }
                 tile("Sign", "One blank page", "doc") { start(nil) }
             }
+            Button("Open an Old Print Shop Project…", action: importOld)
             Text("Greeting cards and banners are coming.").font(.callout).foregroundStyle(.secondary)
         }
         .padding(28)

@@ -100,6 +100,8 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
     private(set) var textView: NSTextView?
     private var textTarget: TextTarget?
     private var savedText = ""
+    /// What is in the text view, with its looks, followed edit by edit.
+    private var typed: StyledText?
     private var monitor: Any?
 
     init(package: ProjectPackage, state: EditorState, edit: @escaping ((inout ProjectPackage) -> Void) -> Void) {
@@ -194,7 +196,7 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
         context.setStrokeColor(NSColor.controlAccentColor.cgColor)
         context.setLineWidth(1.5 * points)
         if case .calendar(let calendar) = object.content, let key = state.day,
-           let day = CalendarLayout(calendar, in: object.frame).days.first(where: { $0.cell.key == key && $0.cell.isInMonth }) {
+           let day = CalendarLayout(calendar, in: object.frame).days.first(where: { $0.cell.key == key && $0.isWritable }) {
             context.saveGState()
             context.translateBy(x: object.frame.midX, y: object.frame.midY)
             context.rotate(by: object.rotation * .pi / 180)
@@ -470,13 +472,15 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
         }
         let attributes = TextLayout.attributes(style)
         view.typingAttributes = attributes
-        view.textStorage?.setAttributes(attributes, range: NSRange(location: 0, length: view.textStorage?.length ?? 0))
+        // The project's looks count, unless there is typing it doesn't have yet.
+        if view.string == text { typed = package.styled(target) }
+        applyStyles()
         view.insertionPointColor = attributes[.foregroundColor] as? NSColor ?? .black
         view.frameCenterRotation = 0
         switch object.content {
         case .text(let box):
             let area = PageRenderer.textArea(of: object.frame)
-            let height = TextLayout.size(view.string.isEmpty ? " " : view.string, style, width: area.width).height
+            let height = self.height(of: view.string, box, width: area.width)
             view.drawsBackground = false
             view.isVerticallyResizable = false
             view.frame = area
@@ -496,7 +500,24 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
         if object.rotation != 0 { view.frameCenterRotation = object.rotation }
     }
 
+    /// Gives what is typed the look it will have on the page, which can differ from part to part.
+    private func applyStyles() {
+        guard let view = textView, let storage = view.textStorage, !view.hasMarkedText(), let styled = typed?.edited(to: view.string)
+        else { return }
+        typed = styled
+        TextLayout.attributed(styled).enumerateAttributes(in: NSRange(location: 0, length: storage.length)) { attributes, range, _ in
+            storage.setAttributes(attributes, range: range)
+        }
+    }
+
+    private func height(of text: String, _ box: TextBox, width: CGFloat) -> CGFloat {
+        var box = box
+        box.text = text.isEmpty ? " " : text
+        return TextLayout.size(box.styled, width: width).height
+    }
+
     func textDidChange(_ notification: Notification) {
+        applyStyles()
         placeWhileTyping()
         NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(saveText), object: nil)
         perform(#selector(saveText), with: nil, afterDelay: 0.6)
@@ -507,7 +528,7 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
         guard let view = textView, let target = textTarget, let object = package[target.object], case .text(let box) = object.content
         else { return }
         let area = PageRenderer.textArea(of: object.frame)
-        let height = TextLayout.size(view.string.isEmpty ? " " : view.string, box.style, width: area.width).height
+        let height = height(of: view.string, box, width: area.width)
         view.textContainerInset = NSSize(width: 0, height: TextLayout.top(of: height, in: area, box.vertical) - area.minY)
     }
 
@@ -515,10 +536,11 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
     @objc func saveText() {
         NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(saveText), object: nil)
         guard let view = textView, let target = textTarget, !view.hasMarkedText(), view.string != savedText else { return }
-        let text = view.string
-        savedText = text
+        applyStyles()
+        guard let typed else { return }
+        savedText = typed.text
         change("type") { package in
-            package.setText(text, of: target)
+            package.write(typed, in: target)
             if case .box(let id) = target { package.growToFit(id) }
         }
     }
@@ -580,7 +602,7 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
             case .picture: return element(.image, object.frame, "Picture", in: self)
             case .calendar(let calendar):
                 let month = element(.group, object.frame, calendar.title(), in: self)
-                month?.setAccessibilityChildren(CalendarLayout(calendar, in: object.frame).days.filter(\.cell.isInMonth).compactMap {
+                month?.setAccessibilityChildren(CalendarLayout(calendar, in: object.frame).days.filter(\.isWritable).compactMap {
                     element(.staticText, $0.frame, "\($0.cell.day) \(calendar[day: $0.cell.key].text)", in: month as Any)
                 })
                 return month

@@ -1,6 +1,6 @@
 # Fanfold: design
 
-**Status:** agreed to start, 2026-12-22; M0 and M1 are done. The user chose "Fanfold" as the name for now
+**Status:** agreed to start, 2026-12-22; M0, M1 and M2 are done. The user chose "Fanfold" as the name for now
 (2026-12-23). It was checked with light web searches only, not as a trademark.
 
 ## 1. What it is
@@ -64,11 +64,19 @@ Sources/fanfold-tool/ (CLI)      dump, render to PDF/PNG, index art: for tests a
 
 Checked against the files here with the scripts in `research/`. "Known" was tested; "open" was not solved.
 
-**`.psf` projects (45 files).** Known: all 45 use one record container: a 56-byte big-endian header (`0000a679 MMMM ....
-PSD5RDOC`, child count, sizes, data length), nested records, little-endian contents. Found inside: a JPEG preview,
-project type, page objects by name (Monthly Calendar, Text, Headline, RowGraphic), each day's text as RTF, and the art
-itself, embedded, so a project does not need the collections. Open: exact fields for position, headline shape and grid
-style; 'long tail' records.
+**`.psf` projects (45 files).** Solved for what these files use; `PrintShopFile.swift` reads it, `PrintShopImport.swift` converts it.
+- Container: a record is a 56-byte big-endian header (`0000a679 MMMM .... PSD5RDOC`, 0, child count, payload size, pad, data offset or
+  ffffffff, data length), the payload, and a directory with 32 bytes per child (name, index, 0200, offset, length, MMMM). Contents are
+  little-endian.
+- `TMBN`: JPEG preview of the printable area, about 200 pixels wide. `PSD5`: the page; paper and printable area 110 bytes before its end.
+  `COMP`: an object, back to front, starting with the name of its kind.
+- `VIEW`: width, height and a 2x3 matrix, in twips (1/20 point) from the printable area's corner; outline at 32. `CBKD`: color or texture
+  (opacity at 20, scale at 22, a 16-bit bitmap at 50, rows top down).
+- Text sizes print at 0.75 of their number, times the object's scale. `FONT`: 282 bytes a font. `Ston`: styles with four-letter tags
+  (reversed), then paragraphs with 4 bytes a character; `paln` 0 is centered, absent is left.
+- Calendar: `Calb` has the month at 0x1bb, the year at 0x1bd, line width at 0x27, twelve font uses at 0x26b. `CeLL`: a square (0 to 41) with
+  RTF text; squares before the 1st and after the last day can have text too, and one can hold a picture.
+- Headline (`Head`): font, bold, color and text are read; its shape and stretching are not yet used (M4). Clip art is not yet decoded (M3).
 
 **The original app.** Known: its installer payload unpacks completely (1,976 files, 736 MB, into `research/original/app`).
 
@@ -124,7 +132,7 @@ Each ends with something to try, and tests that fail without the work.
 |---|---|---|
 | M0 | Project, kit, empty document app | `./build.sh --dmg` makes an app that opens, saves, reopens |
 | M1 (done) | Editor, text, images, **month calendar**, printing | a new October calendar can be made and printed |
-| M2 | **`.psf` import** without vector art | all 45 open; October 2008 matches its PDF in text, dates, layout |
+| M2 (done) | **`.psf` import** without vector art | all 45 open; October 2008 matches its PDF in text, dates, layout |
 | M3 | Clip-art decoder, art library with search | the pumpkin and harvest corn match the PDF; library searchable |
 | M4 | **Greeting cards**, headline shapes | a quarter-fold card prints and folds correctly |
 | M5 | **Banners**, tiled | a banner tapes together with aligned seams |

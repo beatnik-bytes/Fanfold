@@ -6,6 +6,8 @@ import FanfoldKit
 enum Drive {
     static let out = URL(filePath: ProcessInfo.processInfo.environment["DRIVE_OUT"] ?? "/nowhere")
 
+    static let old = out.appending(path: "October 2008.psf")
+
     static func start() {
         Task { @MainActor in
             await run()
@@ -71,6 +73,39 @@ enum Drive {
         fflush(stdout)
     }
 
+    /// The window of a project just imported, which has the old name but no file.
+    static var importedWindow: NSWindow? {
+        NSDocumentController.shared.documents.first { $0.displayName == "October 2008" && $0.fileURL == nil }?.windowControllers.first?.window
+    }
+
+    static func importOld() async {
+        guard let before = try? Data(contentsOf: old) else { return print("note no old project to import") }
+        choose("File", "Import Print Shop Project…")
+        await pause(2)
+        let window = importedWindow
+        check("File > Import opens an old project under its name, without a file", window != nil)
+        check("the page shows the month", find(CanvasView.self, in: window?.contentView)?.package.project.objects.count == 9)
+        check("it says what differs", window?.attachedSheet != nil)
+        picture(window?.attachedSheet, "import-notes")
+        window?.attachedSheet.map { window?.endSheet($0) }
+        await pause()
+        picture(window, "import")
+        check("the window has the old name", window?.title == "October 2008")
+        for document in NSDocumentController.shared.documents { document.updateChangeCount(.changeCleared); document.close() }
+
+        NSDocumentController.shared.newDocument(nil)
+        await pause(1.5)
+        if let new = NSApp.windows.first(where: { $0.attachedSheet != nil }), let sheet = new.attachedSheet {
+            click(sheet, CGPoint(x: sheet.frame.width / 2, y: 76))
+            await pause(2.5)
+            check("the start sheet's button imports too", importedWindow != nil)
+            check("and closes the empty document", NSDocumentController.shared.documents.count == 1)
+        } else { check("a second new document asks what to make", false) }
+        for window in NSApp.windows { window.attachedSheet.map { window.endSheet($0) } }
+        for document in NSDocumentController.shared.documents { document.updateChangeCount(.changeCleared); document.close() }
+        check("the old file is untouched", (try? Data(contentsOf: old)) == before)
+    }
+
     static func run() async {
         await pause(2)
         NSApp.activate()
@@ -87,13 +122,18 @@ enum Drive {
         }
         for document in NSDocumentController.shared.documents { document.updateChangeCount(.changeCleared); document.close() }
 
+        await importOld()
+
         let file = out.appending(path: "work.fanfold")
         let opened = try? await NSDocumentController.shared.openDocument(withContentsOf: file, display: true)
         await pause(1.5)
         guard let document = opened?.0, let window = document.windowControllers.first?.window,
               let canvas = find(CanvasView.self, in: window.contentView), let month = canvas.package.project.objects.first,
               case .calendar(let calendar) = month.content else { return check("the saved calendar opens", false) }
+        NSApp.activate()
         window.makeKeyAndOrderFront(nil)
+        await pause()
+        if !NSApp.isActive { print("note NOT IN FRONT: something else is being used, so the checks with command keys and menus will fail") }
         func text(_ day: Int) -> String {
             canvas.package.text(of: .day(month.id, MonthCalendar.key(year: 2026, month: 10, day: day))) ?? "none"
         }

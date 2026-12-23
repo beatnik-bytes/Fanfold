@@ -104,6 +104,7 @@ final class FrontPage {
 
 struct EditorCommands: Commands {
     var body: some Commands {
+        CommandGroup(after: .newItem) { ImportCommand() }
         CommandGroup(replacing: .printItem) {
             EditorItem("Export as PDF…") { $0.exportPDF() }.keyboardShortcut("e")
             Divider()

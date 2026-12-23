@@ -26,19 +26,47 @@ public struct TextStyle: Codable, Equatable, Sendable {
 public struct TextBox: Codable, Equatable, Sendable {
     public enum Vertical: String, Codable, CaseIterable, Sendable { case top, middle, bottom }
 
-    public var text: String
-    public var style: TextStyle
+    /// Editing it, or its style, keeps the parts that look different.
+    public var text: String { didSet { runs = StyledText.runs(runs, from: oldValue, to: text) } }
+    public var style: TextStyle { didSet { runs = StyledText.runs(runs, restyledFrom: oldValue, to: style) } }
+    /// Only if parts of the text look different.
+    public private(set) var runs: [StyleRun]
     public var vertical: Vertical
     public var fill: RGBA?
     public var border: RGBA?
+    public var borderWidth: Double
 
     public init(text: String = "", style: TextStyle = TextStyle(), vertical: Vertical = .top,
                 fill: RGBA? = nil, border: RGBA? = nil) {
-        self.text = text
-        self.style = style
+        self.init(StyledText(text, style), vertical: vertical, fill: fill, border: border)
+    }
+
+    public init(_ styled: StyledText, vertical: Vertical = .top, fill: RGBA? = nil, border: RGBA? = nil, borderWidth: Double = 1) {
+        text = styled.text
+        style = styled.style
+        runs = styled.runs
         self.vertical = vertical
         self.fill = fill
         self.border = border
+        self.borderWidth = borderWidth
+    }
+
+    /// Versions 1 and 2 had no runs or border width.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let styled = StyledText(try container.decode(String.self, forKey: .text), try container.decode(TextStyle.self, forKey: .style),
+                                runs: try container.decodeIfPresent([StyleRun].self, forKey: .runs) ?? [])
+        self.init(styled, vertical: try container.decode(Vertical.self, forKey: .vertical),
+                  fill: try container.decodeIfPresent(RGBA.self, forKey: .fill),
+                  border: try container.decodeIfPresent(RGBA.self, forKey: .border),
+                  borderWidth: try container.decodeIfPresent(Double.self, forKey: .borderWidth) ?? 1)
+    }
+
+    public var styled: StyledText { StyledText(text, style, runs: runs) }
+
+    mutating func write(_ styled: StyledText) {
+        text = styled.text
+        runs = styled.runs
     }
 }
 

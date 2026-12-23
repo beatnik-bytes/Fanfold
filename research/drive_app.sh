@@ -8,6 +8,10 @@ OUT="$1"; mkdir -p "$OUT/src"; OUT="$(cd "$OUT" && pwd)"
 cp -R "$ROOT/Package.swift" "$ROOT/Sources" "$ROOT/Tests" "$OUT/src/"
 cp "$ROOT/research/Drive.swift" "$OUT/src/Sources/FanfoldApp/"
 perl -0pi -e 's/struct FanfoldApp: App \{/struct FanfoldApp: App {\n    init() { Drive.start() }\n/' "$OUT/src/Sources/FanfoldApp/FanfoldApp.swift"
+# The Open dialog can't be worked from inside, so in this copy the import takes a file named beforehand.
+perl -0pi -e 's/guard panel.runModal\(\) == .OK else \{ return false \}\n\s*return open\(panel.urls, newDocument\)/return open([Drive.old], newDocument)/' \
+  "$OUT/src/Sources/FanfoldApp/ImportCommand.swift"
+OLD="$ROOT/TWPM/TWPM Calendar October 2008.psf"; rm -f "$OUT/October 2008.psf"; if [ -f "$OLD" ]; then cp "$OLD" "$OUT/October 2008.psf"; fi
 swift build --package-path "$OUT/src" 2>&1 | grep -E 'error|complete' || true
 BIN="$(swift build --package-path "$OUT/src" --show-bin-path)"
 rm -rf "$OUT/drive.log" "$OUT/Drive.app" "$OUT/work.fanfold"; cp -R "$ROOT/build/Fanfold.app" "$OUT/Drive.app"
@@ -19,7 +23,7 @@ codesign --force -s - "$OUT/Drive.app" 2>/dev/null
 open -n -W --env DRIVE_OUT="$OUT" --env FANFOLD_TRACE=all --stdout "$OUT/drive.log" --stderr "$OUT/drive.log" \
   "$OUT/Drive.app" --args -ApplePersistenceIgnoreState YES &
 OPENER=$!
-for _ in $(seq 40); do sleep 1; kill -0 $OPENER 2>/dev/null || break; done
+for _ in $(seq 50); do sleep 1; kill -0 $OPENER 2>/dev/null || break; done
 if kill -0 $OPENER 2>/dev/null; then pkill -f "$OUT/Drive.app/Contents/MacOS/FanfoldApp"; echo "stopped: took too long"; fi
 grep -E '^(ok|FAIL|note)' "$OUT/drive.log" || cat "$OUT/drive.log"
 "$BIN/fanfold-tool" info "$OUT/work.fanfold"

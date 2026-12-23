@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 struct FanfoldApp: App {
     var body: some Scene {
         DocumentGroup(newDocument: ProjectFile()) { file in
-            EditorView(package: file.$document.package, fileURL: file.fileURL)
+            EditorView(package: file.$document.package, fileURL: file.fileURL, imported: file.document.imported)
         }
         .defaultSize(width: 1080, height: 820)
         .commands { EditorCommands() }
@@ -22,8 +22,15 @@ struct ProjectFile: FileDocument {
     static let readableContentTypes = [UTType.fanfoldProject]
 
     var package = ProjectPackage()
+    /// Where a project just imported came from; not saved.
+    var imported: Imported?
 
     init() {}
+
+    init(_ imported: PrintShopImport, name: String) {
+        package = imported.package
+        self.imported = Imported(name: name, notes: imported.notes)
+    }
 
     init(configuration: ReadConfiguration) throws {
         package = try ProjectPackage(fileWrapper: configuration.file)

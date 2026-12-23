@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 let usage = """
     usage: fanfold-tool info FILE.fanfold
            fanfold-tool render FILE.fanfold OUT.pdf|OUT.png
+           fanfold-tool import OLD.psf OUT.fanfold
            fanfold-tool new-calendar YEAR MONTH OUT.fanfold
 
     """
@@ -28,6 +29,10 @@ do {
         } else {
             try renderer.pdf().write(to: out)
         }
+    case ("import", 3):
+        let old = try PrintShopImport(Data(contentsOf: URL(filePath: arguments[1])))
+        try old.package.fileWrapper().write(to: URL(filePath: arguments[2]), originalContentsURL: nil)
+        for note in old.notes { print("- \(note)") }
     case ("new-calendar", 4):
         guard let year = Int(arguments[1]), (1...9999).contains(year), let month = Int(arguments[2]), (1...12).contains(month)
         else { fallthrough }

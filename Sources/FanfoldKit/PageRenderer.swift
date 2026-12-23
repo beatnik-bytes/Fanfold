@@ -75,15 +75,15 @@ public struct PageRenderer {
         }
         if let border = box.border {
             context.setStrokeColor(border.cgColor)
-            context.setLineWidth(1)
+            context.setLineWidth(box.borderWidth)
             context.stroke(frame)
         }
         guard !hidden else { return }
         let inside = Self.textArea(of: frame)
         var place = inside
-        place.origin.y = TextLayout.top(of: TextLayout.size(box.text, box.style, width: inside.width).height, in: inside, box.vertical)
+        place.origin.y = TextLayout.top(of: TextLayout.size(box.styled, width: inside.width).height, in: inside, box.vertical)
         place.size.height = inside.maxY - place.minY
-        draw(box.text, box.style, in: place, clip: frame, context)
+        draw(box.styled, in: place, clip: frame, context)
     }
 
     public static func textArea(of frame: CGRect) -> CGRect {
@@ -110,32 +110,37 @@ public struct PageRenderer {
         let names = calendar.weekdayNames(locale: locale)
         for (column, area) in layout.weekdays.enumerated() {
             var style = calendar.weekdayStyle
-            if (calendar.firstWeekday - 1 + column) % 7 == 0 { style.color = calendar.sundayColor }
+            if (calendar.firstWeekday - 1 + column) % 7 == 0 { style.color = calendar.sundayNameColor ?? calendar.sundayColor }
             drawLine(names[column], style, in: area, context)
         }
         for day in layout.days {
             let contents = calendar[day: day.cell.key]
-            if day.cell.isInMonth, let fill = contents.fill {
+            if day.isWritable, let fill = contents.fill {
                 context.setFillColor(fill.cgColor)
                 context.fill(day.frame)
             }
-            guard day.cell.isInMonth || calendar.showsNeighborDays else { continue }
-            var style = calendar.numberStyle
-            if day.cell.isSunday { style.color = calendar.sundayColor }
-            if !day.cell.isInMonth { style.color.alpha = 90 }
-            draw(String(day.cell.day), style, in: day.number, clip: day.frame, context)
-            guard day.cell.isInMonth, day.cell.key != hiddenDay, !contents.text.isEmpty else { continue }
-            let noteStyle = contents.style ?? calendar.noteStyle
-            let fit = TextLayout.fit(contents.text, noteStyle, in: day.note.size, smallest: Self.smallestNote)
-            draw(contents.text, noteStyle, scale: fit.scale, in: day.note, clip: day.frame, context)
+            if day.cell.isInMonth || calendar.showsNeighborDays {
+                var style = calendar.numberStyle
+                if day.cell.isSunday { style.color = calendar.sundayColor }
+                if !day.cell.isInMonth { style.color.alpha = 90 }
+                draw(StyledText(String(day.cell.day), style), in: day.number, clip: day.frame, context)
+            }
+            guard day.isWritable, day.cell.key != hiddenDay, !contents.text.isEmpty else { continue }
+            let note = calendar.styled(day: day.cell.key)
+            let fit = TextLayout.fit(note, in: day.note.size, smallest: Self.smallestNote)
+            draw(note, scale: fit.scale, in: day.note, clip: day.frame, context)
         }
         context.setStrokeColor(calendar.lineColor.cgColor)
-        context.setLineWidth(1)
+        context.setLineWidth(calendar.lineWidth)
         let grid = layout.grid
+        if calendar.framesWeekdays, let first = layout.weekdays.first {
+            context.stroke(CGRect(x: grid.minX, y: first.minY, width: grid.width, height: first.height))
+        }
         let rows = (layout.days.last?.cell.row ?? 0) + 1
         for row in 0...rows {
             let y = grid.minY + grid.height * CGFloat(row) / CGFloat(rows)
-            context.strokeLineSegments(between: [CGPoint(x: grid.minX - 0.5, y: y), CGPoint(x: grid.maxX + 0.5, y: y)])
+            context.strokeLineSegments(between: [CGPoint(x: grid.minX - calendar.lineWidth / 2, y: y),
+                                                 CGPoint(x: grid.maxX + calendar.lineWidth / 2, y: y)])
         }
         for column in 0...7 {
             let x = grid.minX + grid.width * CGFloat(column) / 7
@@ -149,16 +154,16 @@ public struct PageRenderer {
         guard natural.width > 0, natural.height > 0 else { return }
         let scale = min(1, area.width / ceil(natural.width + 1), area.height / natural.height)
         let height = natural.height * scale
-        draw(text, style, scale: scale, in: CGRect(x: area.minX, y: area.midY - height / 2, width: area.width, height: height + 2),
+        draw(StyledText(text, style), scale: scale, in: CGRect(x: area.minX, y: area.midY - height / 2, width: area.width, height: height + 2),
              clip: area.insetBy(dx: -2, dy: -2), context)
     }
 
-    private func draw(_ text: String, _ style: TextStyle, scale: Double = 1, in area: CGRect, clip: CGRect, _ context: CGContext) {
-        guard !text.isEmpty else { return }
+    private func draw(_ text: StyledText, scale: Double = 1, in area: CGRect, clip: CGRect, _ context: CGContext) {
+        guard !text.text.isEmpty else { return }
         context.saveGState()
         context.clip(to: clip)
         // Taller than the area, so a last line that is partly outside is cut off rather than left out.
-        NSAttributedString(string: text, attributes: TextLayout.attributes(style, scale: scale))
+        TextLayout.attributed(text, scale: scale)
             .draw(with: CGRect(x: area.minX, y: area.minY, width: area.width, height: max(area.height, 1) + 2000),
                   options: TextLayout.options, context: nil)
         context.restoreGState()
@@ -170,15 +175,14 @@ public struct PageRenderer {
             switch object.content {
             case .text(let box):
                 let inside = Self.textArea(of: object.frame)
-                let height = TextLayout.size(box.text, box.style, width: inside.width).height
+                let height = TextLayout.size(box.styled, width: inside.width).height
                 return height > object.frame.height ? [(.box(object.id), object.frame)] : []
             case .picture: return []
             case .calendar(let calendar):
                 return CalendarLayout(calendar, in: object.frame).days.compactMap { day in
                     let contents = calendar[day: day.cell.key]
-                    guard day.cell.isInMonth, !contents.text.isEmpty else { return nil }
-                    let fit = TextLayout.fit(contents.text, contents.style ?? calendar.noteStyle, in: day.note.size,
-                                             smallest: Self.smallestNote)
+                    guard day.isWritable, !contents.text.isEmpty else { return nil }
+                    let fit = TextLayout.fit(calendar.styled(day: day.cell.key), in: day.note.size, smallest: Self.smallestNote)
                     return fit.fits ? nil : (.day(object.id, day.cell.key), day.frame)
                 }
             }

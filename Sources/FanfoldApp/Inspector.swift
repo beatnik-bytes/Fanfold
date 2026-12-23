@@ -64,6 +64,14 @@ private struct TextControls: View {
         Section("Box") {
             OptionalColor("Background", color: $box.fill, initial: .paleGray)
             OptionalColor("Outline", color: $box.border, initial: .black)
+            if box.border != nil {
+                LabeledContent("Outline thickness") {
+                    TextField("Outline thickness", value: Binding { box.borderWidth } set: { box.borderWidth = min(max($0, 0.25), 24) },
+                              format: .number.precision(.fractionLength(0...2)))
+                        .labelsHidden()
+                        .frame(width: 60)
+                }
+            }
         }
     }
 }
@@ -103,9 +111,20 @@ private struct CalendarControls: View {
             Picker("Week starts on", selection: $calendar.firstWeekday) {
                 ForEach(1...7, id: \.self) { Text(Self.weekdays[$0 - 1]) }
             }
-            Toggle("Days of neighboring months", isOn: $calendar.showsNeighborDays)
-            StyleColor("Sundays", color: $calendar.sundayColor)
+            Toggle("Dates of neighboring months", isOn: $calendar.showsNeighborDays)
+            Toggle("Write in neighboring months", isOn: $calendar.writesInNeighborDays)
+            Toggle("Always six weeks", isOn: $calendar.alwaysSixWeeks)
+            StyleColor("Sundays", color: Binding { calendar.sundayColor } set: {
+                calendar.sundayColor = $0
+                calendar.sundayNameColor = nil
+            })
             StyleColor("Lines", color: $calendar.lineColor)
+            LabeledContent("Line thickness") {
+                TextField("Line thickness", value: Binding { calendar.lineWidth } set: { calendar.lineWidth = min(max($0, 0.25), 12) },
+                          format: .number.precision(.fractionLength(0...2)))
+                    .labelsHidden()
+                    .frame(width: 60)
+            }
         }
         Section("Title") {
             Toggle("Show title", isOn: $calendar.showsTitle)

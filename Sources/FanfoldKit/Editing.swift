@@ -50,13 +50,27 @@ extension ProjectPackage {
         }
     }
 
+    public func styled(_ target: TextTarget) -> StyledText? {
+        switch (target, self[target.object]?.content) {
+        case (.box, .text(let box)): box.styled
+        case (.day(_, let key), .calendar(let calendar)): calendar.styled(day: key)
+        default: nil
+        }
+    }
+
     public mutating func setText(_ text: String, of target: TextTarget) {
+        guard let styled = styled(target) else { return }
+        write(styled.edited(to: text), in: target)
+    }
+
+    /// Replaces the text and the looks of its parts.
+    public mutating func write(_ styled: StyledText, in target: TextTarget) {
         switch (target, self[target.object]?.content) {
         case (.box(let id), .text(var box)):
-            box.text = text
+            box.write(styled)
             self[id]?.content = .text(box)
         case (.day(let id, let key), .calendar(var calendar)):
-            calendar[day: key].text = text
+            calendar[day: key].write(styled)
             self[id]?.content = .calendar(calendar)
         default: break
         }
@@ -66,7 +80,7 @@ extension ProjectPackage {
     public mutating func growToFit(_ id: UUID) {
         guard let object = self[id], case .text(let box) = object.content else { return }
         let inset = object.frame.height - PageRenderer.textArea(of: object.frame).height
-        let needed = ceil(TextLayout.size(box.text, box.style, width: PageRenderer.textArea(of: object.frame).width).height + inset)
+        let needed = ceil(TextLayout.size(box.styled, width: PageRenderer.textArea(of: object.frame).width).height + inset)
         guard needed > object.frame.height else { return }
         let bottom = CGPoint(x: object.frame.midX, y: object.frame.minY + needed)
             .rotated(by: object.rotation, about: object.frame.center)
@@ -87,15 +101,20 @@ extension ProjectPackage {
         guard let size = PictureCache.size(of: data) else { return nil }
         let page = project.sheetSize
         let scale = min(1, page.width / 3 / size.width, page.height / 3 / size.height)
-        // Named by its contents, so the same picture used twice is saved once.
-        let digest = SHA256.hash(data: data).prefix(12).map { String(format: "%02x", $0) }.joined()
-        let name = "\(digest).\(type.lowercased())"
-        media[name] = data
+        let name = addMedia(data, type: type)
         let object = PageObject(frame: CGRect(center: center ?? CGPoint(x: page.width / 2, y: page.height / 2),
                                               size: CGSize(width: size.width * scale, height: size.height * scale)),
                                 content: .picture(Picture(media: name)))
         project.objects.append(object)
         return object.id
+    }
+
+    /// Named by its contents, so the same picture used twice is saved once.
+    mutating func addMedia(_ data: Data, type: String) -> String {
+        let digest = SHA256.hash(data: data).prefix(12).map { String(format: "%02x", $0) }.joined()
+        let name = "\(digest).\(type.lowercased())"
+        media[name] = data
+        return name
     }
 
     public func clipping(of id: UUID) -> Clipping? {
