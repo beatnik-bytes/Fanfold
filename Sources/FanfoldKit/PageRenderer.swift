@@ -1,0 +1,214 @@
+import AppKit
+
+/// Pictures decoded once. They are known by name, which comes from their contents.
+enum PictureCache {
+    private static nonisolated(unsafe) let images: NSCache<NSString, NSImage> = {
+        let cache = NSCache<NSString, NSImage>()
+        cache.countLimit = 60
+        return cache
+    }()
+
+    static func image(_ name: String, _ data: Data) -> NSImage? {
+        let key = "\(name) \(data.count)" as NSString
+        if let image = images.object(forKey: key) { return image }
+        guard let image = decode(data) else { return nil }
+        images.setObject(image, forKey: key)
+        return image
+    }
+
+    static func size(of data: Data) -> CGSize? { decode(data)?.size }
+
+    private static func decode(_ data: Data) -> NSImage? {
+        guard let image = NSImage(data: data), image.isValid, image.size.width > 0, image.size.height > 0 else { return nil }
+        return image
+    }
+}
+
+/// Draws a page. This is the only drawing code: the screen, PDF files and the printer all use it.
+public struct PageRenderer {
+    public let package: ProjectPackage
+    public let locale: Locale
+    static let textInset = 4.0
+    static let smallestNote = 0.5
+
+    public init(_ package: ProjectPackage, locale: Locale = .current) {
+        self.package = package
+        self.locale = locale
+    }
+
+    /// Draws into a context measured in points from the page's top left corner, y downward. `hidden` is text left out because it
+    /// is being typed on top of the page.
+    public func draw(in context: CGContext, hidden: TextTarget? = nil) {
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+        context.setFillColor(.white)
+        context.fill(CGRect(origin: .zero, size: package.project.sheetSize))
+        for object in package.project.objects { draw(object, in: context, hidden: hidden) }
+    }
+
+    private func draw(_ object: PageObject, in context: CGContext, hidden: TextTarget?) {
+        context.saveGState()
+        defer { context.restoreGState() }
+        let center = object.frame.center
+        context.translateBy(x: center.x, y: center.y)
+        context.rotate(by: object.rotation * .pi / 180)
+        context.translateBy(x: -center.x, y: -center.y)
+        context.setAlpha(object.opacity)
+        // As one layer, so its overlapping parts don't show through each other.
+        if object.opacity < 1 { context.beginTransparencyLayer(auxiliaryInfo: nil) }
+        switch object.content {
+        case .text(let box): draw(box, in: object.frame, context, hidden: hidden == .box(object.id))
+        case .picture(let picture): draw(picture, in: object.frame, context)
+        case .calendar(let calendar):
+            var hiddenDay: String?
+            if case .day(object.id, let key) = hidden { hiddenDay = key }
+            draw(calendar, in: object.frame, context, hiddenDay: hiddenDay)
+        }
+        if object.opacity < 1 { context.endTransparencyLayer() }
+    }
+
+    private func draw(_ box: TextBox, in frame: CGRect, _ context: CGContext, hidden: Bool) {
+        if let fill = box.fill {
+            context.setFillColor(fill.cgColor)
+            context.fill(frame)
+        }
+        if let border = box.border {
+            context.setStrokeColor(border.cgColor)
+            context.setLineWidth(1)
+            context.stroke(frame)
+        }
+        guard !hidden else { return }
+        let inside = Self.textArea(of: frame)
+        var place = inside
+        place.origin.y = TextLayout.top(of: TextLayout.size(box.text, box.style, width: inside.width).height, in: inside, box.vertical)
+        place.size.height = inside.maxY - place.minY
+        draw(box.text, box.style, in: place, clip: frame, context)
+    }
+
+    public static func textArea(of frame: CGRect) -> CGRect {
+        frame.insetBy(dx: min(textInset, frame.width / 4), dy: min(textInset, frame.height / 4))
+    }
+
+    private func draw(_ picture: Picture, in frame: CGRect, _ context: CGContext) {
+        guard let data = package.media[picture.media], let image = PictureCache.image(picture.media, data) else {
+            // Visible rather than silently missing.
+            Trace.render.log("no picture \(picture.media)")
+            context.setStrokeColor(RGBA.red.cgColor)
+            context.stroke(frame)
+            context.strokeLineSegments(between: [CGPoint(x: frame.minX, y: frame.minY), CGPoint(x: frame.maxX, y: frame.maxY),
+                                                 CGPoint(x: frame.maxX, y: frame.minY), CGPoint(x: frame.minX, y: frame.maxY)])
+            return
+        }
+        image.draw(in: frame, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true,
+                   hints: [.interpolation: NSImageInterpolation.high.rawValue])
+    }
+
+    private func draw(_ calendar: MonthCalendar, in frame: CGRect, _ context: CGContext, hiddenDay: String?) {
+        let layout = CalendarLayout(calendar, in: frame)
+        if calendar.showsTitle { drawLine(calendar.title(locale: locale), calendar.titleStyle, in: layout.title, context) }
+        let names = calendar.weekdayNames(locale: locale)
+        for (column, area) in layout.weekdays.enumerated() {
+            var style = calendar.weekdayStyle
+            if (calendar.firstWeekday - 1 + column) % 7 == 0 { style.color = calendar.sundayColor }
+            drawLine(names[column], style, in: area, context)
+        }
+        for day in layout.days {
+            let contents = calendar[day: day.cell.key]
+            if day.cell.isInMonth, let fill = contents.fill {
+                context.setFillColor(fill.cgColor)
+                context.fill(day.frame)
+            }
+            guard day.cell.isInMonth || calendar.showsNeighborDays else { continue }
+            var style = calendar.numberStyle
+            if day.cell.isSunday { style.color = calendar.sundayColor }
+            if !day.cell.isInMonth { style.color.alpha = 90 }
+            draw(String(day.cell.day), style, in: day.number, clip: day.frame, context)
+            guard day.cell.isInMonth, day.cell.key != hiddenDay, !contents.text.isEmpty else { continue }
+            let noteStyle = contents.style ?? calendar.noteStyle
+            let fit = TextLayout.fit(contents.text, noteStyle, in: day.note.size, smallest: Self.smallestNote)
+            draw(contents.text, noteStyle, scale: fit.scale, in: day.note, clip: day.frame, context)
+        }
+        context.setStrokeColor(calendar.lineColor.cgColor)
+        context.setLineWidth(1)
+        let grid = layout.grid
+        let rows = (layout.days.last?.cell.row ?? 0) + 1
+        for row in 0...rows {
+            let y = grid.minY + grid.height * CGFloat(row) / CGFloat(rows)
+            context.strokeLineSegments(between: [CGPoint(x: grid.minX - 0.5, y: y), CGPoint(x: grid.maxX + 0.5, y: y)])
+        }
+        for column in 0...7 {
+            let x = grid.minX + grid.width * CGFloat(column) / 7
+            context.strokeLineSegments(between: [CGPoint(x: x, y: grid.minY), CGPoint(x: x, y: grid.maxY)])
+        }
+    }
+
+    /// One line in the middle of an area's height, made smaller if it is too wide.
+    private func drawLine(_ text: String, _ style: TextStyle, in area: CGRect, _ context: CGContext) {
+        let natural = TextLayout.size(text, style, width: .greatestFiniteMagnitude)
+        guard natural.width > 0, natural.height > 0 else { return }
+        let scale = min(1, area.width / ceil(natural.width + 1), area.height / natural.height)
+        let height = natural.height * scale
+        draw(text, style, scale: scale, in: CGRect(x: area.minX, y: area.midY - height / 2, width: area.width, height: height + 2),
+             clip: area.insetBy(dx: -2, dy: -2), context)
+    }
+
+    private func draw(_ text: String, _ style: TextStyle, scale: Double = 1, in area: CGRect, clip: CGRect, _ context: CGContext) {
+        guard !text.isEmpty else { return }
+        context.saveGState()
+        context.clip(to: clip)
+        // Taller than the area, so a last line that is partly outside is cut off rather than left out.
+        NSAttributedString(string: text, attributes: TextLayout.attributes(style, scale: scale))
+            .draw(with: CGRect(x: area.minX, y: area.minY, width: area.width, height: max(area.height, 1) + 2000),
+                  options: TextLayout.options, context: nil)
+        context.restoreGState()
+    }
+
+    /// Text that doesn't fit where it is and so will be cut off on paper, with the place to point it out.
+    public func overflows() -> [(target: TextTarget, frame: CGRect)] {
+        package.project.objects.flatMap { object -> [(target: TextTarget, frame: CGRect)] in
+            switch object.content {
+            case .text(let box):
+                let inside = Self.textArea(of: object.frame)
+                let height = TextLayout.size(box.text, box.style, width: inside.width).height
+                return height > object.frame.height ? [(.box(object.id), object.frame)] : []
+            case .picture: return []
+            case .calendar(let calendar):
+                return CalendarLayout(calendar, in: object.frame).days.compactMap { day in
+                    let contents = calendar[day: day.cell.key]
+                    guard day.cell.isInMonth, !contents.text.isEmpty else { return nil }
+                    let fit = TextLayout.fit(contents.text, contents.style ?? calendar.noteStyle, in: day.note.size,
+                                             smallest: Self.smallestNote)
+                    return fit.fits ? nil : (.day(object.id, day.cell.key), day.frame)
+                }
+            }
+        }
+    }
+
+    public func pdf() -> Data {
+        let data = NSMutableData()
+        var box = CGRect(origin: .zero, size: package.project.sheetSize)
+        guard let consumer = CGDataConsumer(data: data), let context = CGContext(consumer: consumer, mediaBox: &box, nil)
+        else { return Data() }
+        context.beginPDFPage(nil)
+        context.translateBy(x: 0, y: box.height)
+        context.scaleBy(x: 1, y: -1)
+        draw(in: context)
+        context.endPDFPage()
+        context.closePDF()
+        return data as Data
+    }
+
+    /// `scale` is pixels per point.
+    public func image(scale: Double) -> CGImage? {
+        let size = package.project.sheetSize
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: Int(size.width * scale), height: Int(size.height * scale), bitsPerComponent: 8,
+                                      bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return nil }
+        context.translateBy(x: 0, y: size.height * scale)
+        context.scaleBy(x: scale, y: -scale)
+        draw(in: context)
+        return context.makeImage()
+    }
+}

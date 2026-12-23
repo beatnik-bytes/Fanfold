@@ -11,5 +11,6 @@ let package = Package(
         .executableTarget(name: "FanfoldApp", dependencies: ["FanfoldKit"], swiftSettings: strict),
         .executableTarget(name: "fanfold-tool", dependencies: ["FanfoldKit"], swiftSettings: strict),
         .testTarget(name: "FanfoldKitTests", dependencies: ["FanfoldKit"], swiftSettings: strict),
+        .testTarget(name: "FanfoldAppTests", dependencies: ["FanfoldApp", "FanfoldKit"], swiftSettings: strict),
     ]
 )

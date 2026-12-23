@@ -1,6 +1,6 @@
 # Fanfold: design
 
-**Status:** agreed to start, 2026-12-22; M0 is done. The user chose "Fanfold" as the name for now
+**Status:** agreed to start, 2026-12-22; M0 and M1 are done. The user chose "Fanfold" as the name for now
 (2026-12-23). It was checked with light web searches only, not as a trademark.
 
 ## 1. What it is
@@ -123,7 +123,7 @@ Each ends with something to try, and tests that fail without the work.
 | | Deliverable | Done when |
 |---|---|---|
 | M0 | Project, kit, empty document app | `./build.sh --dmg` makes an app that opens, saves, reopens |
-| M1 | Editor, text, images, **month calendar**, printing | a new October calendar can be made and printed |
+| M1 (done) | Editor, text, images, **month calendar**, printing | a new October calendar can be made and printed |
 | M2 | **`.psf` import** without vector art | all 45 open; October 2008 matches its PDF in text, dates, layout |
 | M3 | Clip-art decoder, art library with search | the pumpkin and harvest corn match the PDF; library searchable |
 | M4 | **Greeting cards**, headline shapes | a quarter-fold card prints and folds correctly |

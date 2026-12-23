@@ -1,0 +1,251 @@
+import AppKit
+import FanfoldKit
+import SwiftUI
+
+/// Settings of what is selected, or of the page.
+struct Inspector: View {
+    @Binding var package: ProjectPackage
+    let state: EditorState
+
+    var body: some View {
+        Form {
+            if let id = state.selection, let object = package[id] {
+                switch object.content {
+                case .text(let box): TextControls(box: content(id, box) { .text($0) })
+                case .calendar(let calendar): CalendarControls(calendar: content(id, calendar) { .calendar($0) }, day: state.day)
+                case .picture: EmptyView()
+                }
+                PlacementControls(object: Binding { package[id] ?? object } set: { package[id] = $0 })
+            } else {
+                PageControls(project: $package.project)
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func content<Value>(_ id: UUID, _ value: Value, _ wrap: @escaping (Value) -> PageObject.Content) -> Binding<Value> {
+        Binding { value } set: {
+            package[id]?.content = wrap($0)
+            package.growToFit(id)
+        }
+    }
+}
+
+private struct PageControls: View {
+    @Binding var project: Project
+
+    var body: some View {
+        Section("Page") {
+            Picker("Paper", selection: Binding { project.paper } set: { project.setSheet(paper: $0, orientation: project.orientation) }) {
+                ForEach(Project.Paper.allCases, id: \.self) { Text($0.label) }
+            }
+            Picker("Orientation", selection: Binding { project.orientation } set: { project.setSheet(paper: project.paper, orientation: $0) }) {
+                ForEach(Project.Orientation.allCases, id: \.self) { Text($0.label) }
+            }
+            .pickerStyle(.segmented)
+        }
+        Section {
+            Text("Select something on the page to change it. Double-click text or a calendar day to type.")
+                .font(.callout).foregroundStyle(.secondary)
+        }
+    }
+}
+
+private struct TextControls: View {
+    @Binding var box: TextBox
+
+    var body: some View {
+        Section("Text") {
+            StyleControls(style: $box.style)
+            Picker("Position", selection: $box.vertical) {
+                ForEach(TextBox.Vertical.allCases, id: \.self) { Text($0.rawValue.capitalized) }
+            }
+        }
+        Section("Box") {
+            OptionalColor("Background", color: $box.fill, initial: .paleGray)
+            OptionalColor("Outline", color: $box.border, initial: .black)
+        }
+    }
+}
+
+private struct CalendarControls: View {
+    @Binding var calendar: MonthCalendar
+    let day: String?
+
+    private static let months = DateFormatter().standaloneMonthSymbols ?? []
+    private static let weekdays = DateFormatter().standaloneWeekdaySymbols ?? []
+
+    var body: some View {
+        Section("Month") {
+            HStack {
+                Button("Previous Month", systemImage: "chevron.left") { calendar.move(byMonths: -1) }
+                Picker("Month", selection: $calendar.month) {
+                    ForEach(1...12, id: \.self) { Text(Self.months[$0 - 1]) }
+                }
+                TextField("Year", value: Binding { calendar.year } set: { calendar.year = min(max($0, 1), 9999) },
+                          format: .number.grouping(.never))
+                    .frame(width: 52)
+                Button("Next Month", systemImage: "chevron.right") { calendar.move(byMonths: 1) }
+            }
+            .labelsHidden()
+            .labelStyle(.iconOnly)
+        }
+        if let day, let number = Int(day.suffix(2)) {
+            Section("Day \(number)") {
+                StyleControls(style: Binding { calendar[day: day].style ?? calendar.noteStyle } set: { calendar[day: day].style = $0 })
+                OptionalColor("Background", color: $calendar[day: day].fill, initial: .paleGray)
+                if calendar[day: day].style != nil {
+                    Button("Use the Look of the Other Days") { calendar[day: day].style = nil }
+                }
+            }
+        }
+        Section("Days") {
+            Picker("Week starts on", selection: $calendar.firstWeekday) {
+                ForEach(1...7, id: \.self) { Text(Self.weekdays[$0 - 1]) }
+            }
+            Toggle("Days of neighboring months", isOn: $calendar.showsNeighborDays)
+            StyleColor("Sundays", color: $calendar.sundayColor)
+            StyleColor("Lines", color: $calendar.lineColor)
+        }
+        Section("Title") {
+            Toggle("Show title", isOn: $calendar.showsTitle)
+            if calendar.showsTitle { StyleControls(style: $calendar.titleStyle) }
+        }
+        Section("Weekday Names") { StyleControls(style: $calendar.weekdayStyle) }
+        Section("Dates") { StyleControls(style: $calendar.numberStyle, aligns: false) }
+        Section("Text in Days") { StyleControls(style: $calendar.noteStyle) }
+    }
+}
+
+private struct PlacementControls: View {
+    @Binding var object: PageObject
+
+    var body: some View {
+        Section("Size and Position (inches)") {
+            Grid {
+                GridRow {
+                    inches("Left", $object.frame.origin.x)
+                    inches("Top", $object.frame.origin.y)
+                }
+                GridRow {
+                    inches("Width", Binding { object.frame.width } set: { object.frame.size.width = max($0, PageObject.minimumSide) })
+                    inches("Height", Binding { object.frame.height } set: { object.frame.size.height = max($0, PageObject.minimumSide) })
+                }
+            }
+            LabeledContent("Rotation") {
+                HStack {
+                    TextField("Rotation", value: $object.rotation, format: .number.precision(.fractionLength(0...1))).labelsHidden()
+                    Stepper("Rotation", value: $object.rotation, step: 5).labelsHidden()
+                }
+                .frame(width: 90)
+            }
+            LabeledContent("Opacity") {
+                TextField("Opacity", value: Binding { object.opacity } set: { object.opacity = min(max($0, 0), 1) }, format: .percent)
+                    .labelsHidden()
+                    .frame(width: 60)
+            }
+        }
+    }
+
+    private func inches(_ name: String, _ value: Binding<CGFloat>) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(name).font(.caption).foregroundStyle(.secondary)
+            TextField(name, value: Binding { Double(value.wrappedValue) / 72 } set: { value.wrappedValue = $0 * 72 },
+                      format: .number.precision(.fractionLength(0...2)))
+                .labelsHidden()
+        }
+    }
+}
+
+private struct StyleControls: View {
+    @Binding var style: TextStyle
+    var aligns = true
+
+    private static let families = NSFontManager.shared.availableFontFamilies
+
+    var body: some View {
+        Picker("Font", selection: $style.family) {
+            // Fonts this Mac doesn't have stay chosen, and say so.
+            if !Self.families.contains(style.family) { Text("\(style.family) (missing)").tag(style.family) }
+            ForEach(Self.families, id: \.self) { Text($0) }
+        }
+        HStack {
+            TextField("Size", value: Binding { style.size } set: { style.size = min(max($0, 4), 400) },
+                      format: .number.precision(.fractionLength(0...1)))
+                .frame(width: 44)
+            Stepper("Size", value: $style.size, in: 4...400)
+            Spacer()
+            Toggle("Bold", systemImage: "bold", isOn: $style.bold)
+            Toggle("Italic", systemImage: "italic", isOn: $style.italic)
+            StyleColor("Color", color: $style.color)
+        }
+        .labelsHidden()
+        .toggleStyle(.button)
+        .labelStyle(.iconOnly)
+        if aligns {
+            Picker("Alignment", selection: $style.alignment) {
+                Label("Left", systemImage: "text.alignleft").tag(TextStyle.Alignment.left)
+                Label("Center", systemImage: "text.aligncenter").tag(TextStyle.Alignment.center)
+                Label("Right", systemImage: "text.alignright").tag(TextStyle.Alignment.right)
+            }
+            .pickerStyle(.segmented)
+            .labelStyle(.iconOnly)
+        }
+    }
+}
+
+private struct StyleColor: View {
+    let name: String
+    @Binding var color: RGBA
+
+    init(_ name: String, color: Binding<RGBA>) {
+        self.name = name
+        _color = color
+    }
+
+    var body: some View {
+        ColorPicker(name, selection: Binding { color.cgColor } set: { if let new = RGBA(cgColor: $0) { color = new } })
+    }
+}
+
+private struct OptionalColor: View {
+    let name: String
+    @Binding var color: RGBA?
+    let initial: RGBA
+
+    init(_ name: String, color: Binding<RGBA?>, initial: RGBA) {
+        self.name = name
+        _color = color
+        self.initial = initial
+    }
+
+    var body: some View {
+        LabeledContent(name) {
+            HStack {
+                if color != nil { StyleColor(name, color: Binding { color ?? initial } set: { color = $0 }) }
+                Toggle(name, isOn: Binding { color != nil } set: { color = $0 ? initial : nil })
+            }
+            .labelsHidden()
+        }
+    }
+}
+
+private extension Project.Paper {
+    var label: String {
+        switch self {
+        case .letter: "US Letter"
+        case .legal: "US Legal"
+        case .a4: "A4"
+        case .tabloid: "Tabloid"
+        }
+    }
+}
+
+private extension Project.Orientation {
+    var label: String {
+        switch self {
+        case .tall: "Tall"
+        case .wide: "Wide"
+        }
+    }
+}

@@ -3,7 +3,7 @@ import Foundation
 /// A `.fanfold` document on disk: a folder holding `document.json` and `media/`.
 public struct ProjectPackage: Equatable, Sendable {
     /// The newest `document.json` this app reads, and the one it writes.
-    public static let formatVersion = 1
+    public static let formatVersion = 2
 
     public enum ReadError: LocalizedError, Equatable {
         case notAProject
@@ -44,7 +44,7 @@ public struct ProjectPackage: Equatable, Sendable {
             throw ReadError.damaged(String(describing: error))
         }
         media = (files["media"]?.fileWrappers ?? [:]).compactMapValues(\.regularFileContents)
-        Trace.document.log("read \(project.kind) \(project.paper) \(project.orientation), \(media.count) media")
+        Trace.document.log("read \(project.kind) \(project.paper) \(project.orientation), \(project.objects.count) objects, \(media.count) media")
     }
 
     public func fileWrapper() throws -> FileWrapper {
@@ -52,10 +52,13 @@ public struct ProjectPackage: Equatable, Sendable {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let json = try encoder.encode(Stored(formatVersion: Self.formatVersion, project: project))
         var files = ["document.json": FileWrapper(regularFileWithContents: json)]
+        // Pictures taken off the page stay in memory for undo, but not in the file.
+        let used = project.objects.compactMap { if case .picture(let picture) = $0.content { picture.media } else { nil } }
+        let media = media.filter { used.contains($0.key) }
         if !media.isEmpty {
             files["media"] = FileWrapper(directoryWithFileWrappers: media.mapValues(FileWrapper.init(regularFileWithContents:)))
         }
-        Trace.document.log("write \(project.kind) \(project.paper) \(project.orientation), \(media.count) media")
+        Trace.document.log("write \(project.kind) \(project.paper) \(project.orientation), \(project.objects.count) objects, \(media.count) media")
         return FileWrapper(directoryWithFileWrappers: files)
     }
 }

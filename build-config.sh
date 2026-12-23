@@ -4,7 +4,15 @@
 APP_NAME="Fanfold"
 SIGNING=adhoc
 
-run_tests() { swift test --package-path "$ROOT"; }
+# Both test runners must report a finished run: one that quits early can still exit with success.
+run_tests() {
+  local log; log="$(mktemp)"
+  swift test --package-path "$ROOT" 2>&1 | tee "$log"
+  if ! grep -q 'Test run with [1-9][0-9]* tests.* passed' "$log" || ! grep -Eq 'Executed [1-9][0-9]* tests, with 0 failures' "$log"; then
+    rm -f "$log"; echo "the tests did not all finish" >&2; return 1
+  fi
+  rm -f "$log"
+}
 
 build_app() {
   swiftpm_build "$ROOT" FanfoldApp

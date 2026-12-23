@@ -6,9 +6,10 @@ import UniformTypeIdentifiers
 struct FanfoldApp: App {
     var body: some Scene {
         DocumentGroup(newDocument: ProjectFile()) { file in
-            EditorView(project: file.$document.package.project)
+            EditorView(package: file.$document.package, fileURL: file.fileURL)
         }
-        .defaultSize(width: 1000, height: 760)
+        .defaultSize(width: 1080, height: 820)
+        .commands { EditorCommands() }
     }
 }
 

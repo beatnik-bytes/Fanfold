@@ -1,0 +1,199 @@
+import AppKit
+import FanfoldKit
+import XCTest
+@testable import FanfoldApp
+
+/// A canvas in a window that is never shown, worked with real events.
+@MainActor
+private final class Bench {
+    let state = EditorState()
+    var saved: ProjectPackage
+    let window: NSWindow
+    let canvas: CanvasView
+
+    init(_ package: ProjectPackage) {
+        _ = NSApplication.shared
+        saved = package
+        window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 700, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        canvas = CanvasView(package: package, state: state) { _ in }
+        window.contentView = CanvasScrollView(canvas: canvas)
+        canvas.edit = { [unowned self] change in change(&saved) }
+        window.layoutIfNeeded()
+    }
+
+    func mouse(_ type: NSEvent.EventType, _ point: CGPoint, clicks: Int = 1, _ modifiers: NSEvent.ModifierFlags = []) throws {
+        let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: canvas.convert(point, to: nil), modifierFlags: modifiers,
+                                                    timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+                                                    clickCount: clicks, pressure: 1))
+        switch type {
+        case .leftMouseDown: canvas.mouseDown(with: event)
+        case .leftMouseDragged: canvas.mouseDragged(with: event)
+        default: canvas.mouseUp(with: event)
+        }
+    }
+
+    func click(_ point: CGPoint, clicks: Int = 1) throws {
+        try mouse(.leftMouseDown, point, clicks: clicks)
+        try mouse(.leftMouseUp, point, clicks: clicks)
+    }
+
+    func drag(from start: CGPoint, to end: CGPoint, _ modifiers: NSEvent.ModifierFlags = []) throws {
+        try mouse(.leftMouseDown, start, modifiers)
+        try mouse(.leftMouseDragged, end, modifiers)
+        try mouse(.leftMouseUp, end, modifiers)
+    }
+
+    func key(_ characters: String, code: UInt16 = 0) throws {
+        let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                                  windowNumber: window.windowNumber, context: nil, characters: characters,
+                                                  charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code))
+        window.firstResponder?.keyDown(with: event)
+    }
+}
+
+@MainActor
+private func october() throws -> (bench: Bench, id: UUID, day: (Int) -> CGPoint) {
+    let project = Project.calendar(year: 2026, month: 10)
+    let object = try XCTUnwrap(project.objects.first)
+    let layout = CalendarLayout(MonthCalendar(year: 2026, month: 10), in: object.frame)
+    return (Bench(ProjectPackage(project: project)), object.id, { number in
+        let day = layout.days.first { $0.cell.isInMonth && $0.cell.day == number }?.frame ?? .zero
+        return CGPoint(x: day.midX, y: day.midY)
+    })
+}
+
+private let square = PageObject(frame: CGRect(x: 100, y: 150, width: 80, height: 60), content: .text(TextBox(text: "Hi", fill: .red)))
+
+private func near(_ a: CGPoint?, _ b: CGPoint) -> Bool { a.map { hypot($0.x - b.x, $0.y - b.y) < 0.001 } ?? false }
+
+/// XCTest, not Swift Testing: key events can stop the main run loop, and Swift Testing's runner then quits with success partway
+/// through, hiding failures.
+@MainActor
+final class CanvasTests: XCTestCase {
+    func testTypingInDaysAndTabbingOn() throws {
+        let (bench, id, day) = try october()
+        try bench.click(day(14), clicks: 2)
+        let view = try XCTUnwrap(bench.canvas.textView)
+        // Typed where it is printed.
+        XCTAssertTrue(bench.canvas.convert(view.bounds, from: view).contains(day(14)))
+        view.insertText("Field trip", replacementRange: view.selectedRange())
+        try bench.key("\t", code: 48)
+        XCTAssertTrue(bench.saved.text(of: .day(id, "2026-10-14")) == "Field trip")
+        XCTAssertTrue(bench.state.editing == .day(id, "2026-10-15"))
+        bench.canvas.textView?.insertText("Pictures", replacementRange: NSRange(location: 0, length: 0))
+        try bench.key("\u{1b}", code: 53)
+        XCTAssertTrue(bench.canvas.textView == nil)
+        XCTAssertTrue(bench.saved.text(of: .day(id, "2026-10-15")) == "Pictures")
+    }
+
+    func testTypingWithADayChosenStartsWriting() throws {
+        let (bench, id, day) = try october()
+        try bench.click(day(3))
+        XCTAssertTrue(bench.state.day == "2026-10-03" && bench.canvas.textView == nil)
+        try bench.key("X")
+        bench.canvas.stopEditing()
+        XCTAssertTrue(bench.saved.text(of: .day(id, "2026-10-03")) == "X")
+    }
+
+    func testTypingReachesTheProjectBeforeSaving() throws {
+        let (bench, id, day) = try october()
+        try bench.click(day(14), clicks: 2)
+        bench.canvas.textView?.insertText("Field trip", replacementRange: NSRange(location: 0, length: 0))
+        XCTAssertTrue(bench.saved.text(of: .day(id, "2026-10-14"))?.isEmpty == true)
+        let save = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
+                                                 windowNumber: bench.window.windowNumber, context: nil, characters: "s",
+                                                 charactersIgnoringModifiers: "s", isARepeat: false, keyCode: 1))
+        NSApp.postEvent(save, atStart: true)
+        if let event = NSApp.nextEvent(matching: .keyDown, until: .now + 2, inMode: .default, dequeue: true) { NSApp.sendEvent(event) }
+        XCTAssertTrue(bench.saved.text(of: .day(id, "2026-10-14")) == "Field trip")
+    }
+
+    func testUndoReachesTheTextBeingTyped() throws {
+        let (bench, _, day) = try october()
+        let before = bench.saved
+        try bench.click(day(14), clicks: 2)
+        bench.canvas.textView?.insertText("Oops", replacementRange: NSRange(location: 0, length: 0))
+        bench.canvas.saveText()
+        bench.canvas.package = before
+        bench.canvas.update()
+        XCTAssertTrue(bench.canvas.textView?.string.isEmpty == true)
+    }
+
+    func testDeleteEmptiesADayButKeepsTheMonth() throws {
+        let (bench, id, day) = try october()
+        bench.canvas.package.setText("Closed", of: .day(id, "2026-10-14"))
+        try bench.click(day(14))
+        bench.canvas.delete(nil)
+        XCTAssertTrue(bench.saved.text(of: .day(id, "2026-10-14"))?.isEmpty == true)
+        bench.canvas.delete(nil)
+        XCTAssertTrue(bench.saved[id] != nil)
+    }
+
+    func testDraggingADayDoesNotMoveTheMonth() throws {
+        let (bench, _, day) = try october()
+        let before = bench.saved
+        try bench.drag(from: day(14), to: day(20))
+        XCTAssertTrue(bench.saved == before)
+    }
+
+    func testDraggingMovesOnceAndSnaps() throws {
+        let bench = Bench(ProjectPackage(project: Project(objects: [square])))
+        var changes = 0
+        let save = bench.canvas.edit
+        bench.canvas.edit = { changes += 1; save($0) }
+        try bench.drag(from: CGPoint(x: 140, y: 170), to: CGPoint(x: 141, y: 171))
+        XCTAssertTrue(changes == 0)
+        // 62 left would be 38 from the edge: it sticks to the margin at 36.
+        try bench.drag(from: CGPoint(x: 140, y: 170), to: CGPoint(x: 78, y: 290))
+        XCTAssertTrue(changes == 1)
+        XCTAssertTrue(near(bench.saved[square.id]?.frame.origin, CGPoint(x: 36, y: 270)))
+        try bench.drag(from: CGPoint(x: 60, y: 300), to: CGPoint(x: 62, y: 310), .command)
+        XCTAssertTrue(near(bench.saved[square.id]?.frame.origin, CGPoint(x: 38, y: 280)))
+    }
+
+    func testHandlesResizeAndArrowsNudge() throws {
+        let bench = Bench(ProjectPackage(project: Project(objects: [square])))
+        try bench.click(CGPoint(x: 140, y: 170))
+        try bench.drag(from: CGPoint(x: 180, y: 210), to: CGPoint(x: 200, y: 250))
+        let size = try XCTUnwrap(bench.saved[square.id]).frame.size
+        XCTAssertTrue(abs(size.width - 100) < 0.01 && abs(size.height - 100) < 0.01)
+        try bench.key(String(UnicodeScalar(NSRightArrowFunctionKey)!), code: 124)
+        XCTAssertTrue(bench.saved[square.id]?.frame.minX == 101)
+    }
+
+    func testEmptyNewBoxesDoNotStayBehind() throws {
+        let bench = Bench(ProjectPackage())
+        let id = bench.canvas.package.addText()
+        bench.state.select(id)
+        bench.state.editing = .box(id)
+        bench.canvas.update()
+        XCTAssertTrue(bench.canvas.textView != nil)
+        try bench.click(CGPoint(x: 10, y: 10))
+        XCTAssertTrue(bench.saved.project.objects.isEmpty)
+    }
+
+    func testPicturesAndTextComeFromThePasteboard() throws {
+        let bench = Bench(ProjectPackage())
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        let bitmap = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 40, pixelsHigh: 20, bitsPerSample: 8, samplesPerPixel: 4,
+                                                   hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        pasteboard.setData(bitmap.representation(using: .png, properties: [:]), forType: .png)
+        XCTAssertTrue(bench.canvas.insert(from: pasteboard, at: CGPoint(x: 200, y: 300)))
+        XCTAssertTrue(bench.saved.project.objects.last?.frame == CGRect(x: 180, y: 290, width: 40, height: 20))
+        XCTAssertTrue(bench.saved.media.count == 1)
+        pasteboard.clearContents()
+        pasteboard.setString("Birthdays:", forType: .string)
+        XCTAssertTrue(bench.canvas.insert(from: pasteboard, at: nil))
+        XCTAssertTrue(bench.state.selection.flatMap { bench.saved.text(of: .box($0)) } == "Birthdays:")
+    }
+
+    func testPageFitsTheWindow() throws {
+        let bench = Bench(ProjectPackage())
+        let scroll = try XCTUnwrap(bench.window.contentView as? CanvasScrollView)
+        scroll.applyZoom()
+        XCTAssertTrue(scroll.documentVisibleRect.width >= bench.canvas.frame.width - 1)
+        XCTAssertTrue(scroll.documentVisibleRect.height >= bench.canvas.frame.height - 1)
+    }
+}
