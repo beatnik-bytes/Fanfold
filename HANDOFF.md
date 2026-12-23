@@ -6,7 +6,7 @@
 - Nothing running. The folder is still `Printshop` (as in mac-build-kit's `projects.txt`); only the app is called Fanfold.
 
 ## Done lately
-- M3, second half: art library (`ArtLibrary.swift`, `ArtBrowser.swift`; toolbar button, Command-Shift-A). Its art is a copy in
+- 85de9aa M3, second half: art library (`ArtLibrary.swift`, `ArtBrowser.swift`; toolbar button, Command-Shift-A). Its art is a copy in
   `~/Library/Application Support/Fanfold/Art` (711 MB; made on this Mac by `fanfold-tool copy-art OLD-APP ART-CD`; others use Copy Art… in the
   panel). Never part of the repository or the DMG. The collections hold only 200-pixel previews of photos; the photos are on the art CD.
 - 4943029 M3, first half: the clip-art format is solved (PRD section 5; `PrintShopArt.swift`), and importing uses it.
