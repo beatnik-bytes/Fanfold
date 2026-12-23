@@ -94,6 +94,9 @@ private struct Old {
     }
 }
 
+/// A drawing 100 by 100, not compressed.
+func drawing(_ count: UInt8, _ commands: [UInt8]) -> Data { Data([0, 1, 100, 0, 100, 0, count, 0, 0, 0, 0, 0, 0, 0, 0, 0] + commands) }
+
 private func imported(_ file: Data) throws -> PrintShopImport { try PrintShopImport(file) }
 
 private func calendar(_ package: ProjectPackage) throws -> (frame: CGRect, MonthCalendar) {
@@ -206,35 +209,25 @@ private func picture(width: Int, height: Int, _ type: NSBitmapImageRep.FileType,
     #expect(NSBitmapImageRep(data: media[1])?.pixelsWide == 20)
 }
 
-@Test func clipArtComesFromThePreviewWithoutTheLinesAroundIt() throws {
-    let art = CGRect(x: 100, y: 300, width: 150, height: 150)
-    let month = CGRect(x: 20, y: 90, width: 560, height: 600)
-    let days = CalendarLayout({ var c = MonthCalendar(year: 2008, month: 10); (c.showsTitle, c.alwaysSixWeeks) = (false, true); return c }(), in: month)
-    // A quarter of the page's size: the calendar's column lines, and a green square in the middle of the art's place.
-    let preview = try picture(width: 153, height: 198, .png) { context in
-        context.translateBy(x: 0, y: 198)
-        context.scaleBy(x: 0.25, y: -0.25)
-        context.setFillColor(.black)
-        for day in days.days { context.fill(CGRect(x: day.frame.minX - 2, y: 130, width: 4, height: 560)) }
-        context.setFillColor(CGColor(red: 0, green: 0.7, blue: 0, alpha: 1))
-        context.fill(CGRect(x: 140, y: 340, width: 70, height: 70))
-    }
-    let old = try imported(Old.file(preview: preview, [Old.calendar(month, []),
-                                                       Old.object("SquareGraphic", art, [Old(name: PrintShopRecord.art, data: Data([1, 2, 3, 4]))])]))
-    #expect(old.notes.contains { $0.contains("clip art") })
-    let object = try #require(old.package.project.objects.last)
-    guard case .picture(let picture) = object.content else { throw CancellationError() }
-    #expect(close(object.frame, art, within: 5))
-    let media = try #require(old.package.media[picture.media])
-    let image = try #require(NSBitmapImageRep(data: media))
-    func alpha(_ x: Double, _ y: Double) -> Double {
-        let point = CGPoint(x: (x - object.frame.minX) / 4, y: (y - object.frame.minY) / 4)
-        return Double(image.colorAt(x: Int(point.x), y: Int(point.y))?.alphaComponent ?? -1)
-    }
-    #expect(alpha(165, 370) == 1)
-    #expect(alpha(180, 430) == 0)
-    // On the line between two days, above the square.
-    #expect(alpha(180, 310) == 0)
+@Test func clipArtKeepsItsPlaceAndIsSavedOnce() throws {
+    // Green in its top left quarter.
+    let art = Data(count: 14) + drawing(2, [0x0e, 0, 200, 0, 0x02, 1, 0, 0, 50, 0, 50, 0, 100, 0])
+    let child = [Old(name: PrintShopRecord.art, data: art)]
+    let old = try imported(Old.file([
+        Old.object("SquareGraphic", CGRect(x: 100, y: 100, width: 100, height: 100), child),
+        Old.object("SquareGraphic", CGRect(x: 100, y: 300, width: 100, height: 100), child),
+        // Mirrored: from its right edge toward the left.
+        Old.object("SquareGraphic", CGRect(x: 500, y: 100, width: 100, height: 100), scale: (-1, 1), child),
+        Old.object("SquareGraphic", CGRect(x: 100, y: 500, width: 100, height: 100), [Old(name: PrintShopRecord.art, data: art.prefix(40))]),
+    ]))
+    #expect(old.package.project.objects.count == 3 && old.package.media.count == 2)
+    #expect(old.notes.count == 1 && old.notes.first?.contains("clip art that can’t be read") == true)
+    let image = try #require(PageRenderer(old.package).image(scale: 1))
+    let page = NSBitmapImageRep(cgImage: image)
+    func isGreen(_ x: Int, _ y: Int) -> Bool { (page.colorAt(x: x, y: y)?.redComponent ?? 1) < 0.5 }
+    #expect(isGreen(125, 125) && !isGreen(175, 125) && !isGreen(125, 175) && !isGreen(175, 175))
+    #expect(isGreen(125, 325))
+    #expect(isGreen(475, 125) && !isGreen(425, 125) && !isGreen(475, 175) && !isGreen(425, 175))
 }
 
 @Test func headlinesFillTheirPlace() throws {

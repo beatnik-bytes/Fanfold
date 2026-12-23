@@ -76,24 +76,29 @@ Checked against the files here with the scripts in `research/`. "Known" was test
   (reversed), then paragraphs with 4 bytes a character; `paln` 0 is centered, absent is left.
 - Calendar: `Calb` has the month at 0x1bb, the year at 0x1bd, line width at 0x27, twelve font uses at 0x26b. `CeLL`: a square (0 to 41) with
   RTF text; squares before the 1st and after the last day can have text too, and one can hold a picture.
-- Headline (`Head`): font, bold, color and text are read; its shape and stretching are not yet used (M4). Clip art is not yet decoded (M3).
+- Headline (`Head`): font, bold, color and text are read; its shape and stretching are not yet used (M4). Clip art: see below.
 
 **The original app.** Known: its installer payload unpacks completely (1,976 files, 736 MB, into `research/original/app`).
 
 | Source | Contents | State |
 |---|---|---|
-| `GR04`, `GR08` collections | 6,372 vector pictures with names, categories, keywords | item and name tables readable |
+| `GR04`, `GR08` collections | 6,372 vector pictures with names, categories, keywords | drawings solved; names, categories and keywords readable |
 | `PHOTOS2/` | 10,851 JPEGs in category folders; most 400 to 999 px wide | usable now; good to about 2 to 3 inches in print |
 | `PH*` collections | more photos (JPEG) | same container; not indexed yet |
 | Borders, lines, backgrounds, layouts, QuickStart designs | `.brc .lnc .bkc .lyc .rmc` | same container; contents not decoded |
 | Fonts | 243 `.dfont` files | to check: that macOS 27 still loads them |
 | `COLLEXNS2/` | **empty**, on the original art CD too | nothing to recover: the CD and this copy match by file name and size |
 
-**Clip-art drawing format** (the main technical risk). Known: a picture is a small header, then drawing commands:
-colors, and move / line / curve / close with coordinates. 585 of the 6,372 are stored uncompressed, which lets us learn
-the commands first. Open: the other 5,787 are compressed in blocks with a scheme not yet identified. If reading samples
-does not crack it, the next route is the decoder in the old app's PowerPC code (`PSFoundation`). If that fails too, imported
-projects fall back to the embedded low-resolution preview for that art, and the library offers photos only.
+**Clip-art drawing format.** Solved; `PrintShopArt.swift` reads it. In projects it starts 14 bytes into the art record, in collections 36.
+- Header, 16 bytes: method, 1, width, height, number of commands, size of the block table. The table (packed and unpacked size per block) only
+  marks places in one LZSS stream: flag bytes, lowest bit first, 1 for a plain byte; pairs are big-endian, length less 3 in the top `method`
+  bits, the rest a place in a ring of 2^(16 - method) bytes that starts being filled 2^method + 2 before its end. Method 0 is not packed.
+- Commands: 0c line width in 1/1200 inch on paper, whatever the scale; 0e fill color; 0f line color; 01 line, 08 polygon, 02 rectangle,
+  0b path (letters M, L, B, C with counts, then the points); 10 00 end of a block; 12 gradient colors, 13 gradient places as in Adobe
+  Illustrator, 11 which gradient. Shape flags: 1 fill, 2 outline, 4 points in 16 bits, 8 in half-bytes, 10 (hex) gradient.
+- Points are steps **subtracted** from the point before, across shapes too, or places after an escape (80, or f0 in half-bytes). y goes up.
+- Checked against the October 2008 PDF: same shapes, color values and line widths, stroke for stroke. That PDF looks paler because of an old
+  monitor profile.
 
 **Truth to test against:** `TWPM Calendar October 2008` and `March 2006` exist as both `.psf` and PDF.
 

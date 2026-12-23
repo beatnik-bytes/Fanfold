@@ -40,13 +40,15 @@ private struct Reader {
     var package = ProjectPackage()
     /// From the old page to ours.
     var toPage = CGAffineTransform.identity
-    var preview: CGImage?
-    /// The part of the sheet that the preview shows.
-    var previewArea = CGRect.null
-    var previewArt = 0
     var headlines: [String] = []
-    /// Where clip art goes, by the object that stands for it until everything else is on the page.
-    var artPlaces: [(id: UUID, area: CGRect)] = []
+    struct Drawing: Hashable {
+        var data: [UInt8]
+        var scale: Double
+        var isUpsideDown: Bool
+    }
+
+    /// The names of drawings already read: the same one is often used several times.
+    var drawings: [Drawing: String] = [:]
     var missingFonts: Set<String> = []
     var otherParts: Set<String> = []
     var isShrunk = false
@@ -54,17 +56,10 @@ private struct Reader {
     init(_ file: PrintShopRecord) throws {
         self.file = file
         pages = try file.child("PSD5")
-        if let data = file["TMBN"]?.data, data.count > 4 {
-            preview = NSImage(data: Data(data.bytes[4...]))?.cgImage(forProposedRect: nil, context: nil, hints: nil)
-        }
     }
 
     var notes: [String] {
         var notes: [String] = []
-        if previewArt > 0 {
-            notes.append("\(previewArt == 1 ? "One piece" : "\(previewArt) pieces") of clip art came from the file’s small preview and "
-                + "will print blurry. Fanfold can’t read the original drawings yet.")
-        }
         if !headlines.isEmpty {
             notes.append("Headlines are plain text now, not curved or stretched: " + headlines.map { "“\($0)”" }.joined(separator: ", ") + ".")
         }
@@ -82,7 +77,6 @@ private struct Reader {
         let objects = pages.children.filter { $0.name == "COMP" }
         try readSheet(objects)
         for object in objects { try readObject(object) }
-        try drawArt()
         if package.project.hasCalendar { package.project.kind = .calendar }
         Trace.importing.log("\(objects.count) objects became \(package.project.objects.count); \(notes.count) notes")
     }
@@ -99,7 +93,6 @@ private struct Reader {
         package.project.paper = Project.Paper.allCases.min { difference($0) < difference($1) } ?? .letter
 
         toPage = CGAffineTransform(translationX: numbers[2], y: numbers[3])
-        previewArea = CGRect(x: numbers[2], y: numbers[3], width: numbers[4] - numbers[2], height: numbers[5] - numbers[3])
         let sheet = package.project.sheetSize
         let all = try objects.map { try PrintShopPlace($0).bounds }.reduce(CGRect.null) { $0.union($1) }
         if !all.isNull, all.width > sheet.width * 1.5 || all.height > sheet.height * 1.5 {
@@ -137,8 +130,8 @@ private struct Reader {
             try readHeadline(headline.data, place)
         } else if let photo = object[PrintShopRecord.photo] {
             try readPhoto(photo.data, place)
-        } else if object[PrintShopRecord.art] != nil {
-            readArt(place)
+        } else if let art = object[PrintShopRecord.art] {
+            readArt(art.data, place)
         } else if kind.hasSuffix("Border") {
             otherParts.insert("fancy border (now a plain line)")
             add(place, .text(TextBox(border: .black)))
@@ -303,7 +296,8 @@ private struct Reader {
         let within = try PrintShopPlace(object).transform
         for cell in pictures {
             let place = try self.place(cell, within: within)
-            if let photo = cell[PrintShopRecord.photo] { try readPhoto(photo.data, place) } else { readArt(place) }
+            if let photo = cell[PrintShopRecord.photo] { try readPhoto(photo.data, place) }
+            if let art = cell[PrintShopRecord.art] { readArt(art.data, place) }
         }
     }
 
@@ -347,74 +341,20 @@ private struct Reader {
         add(place, .picture(Picture(media: name)))
     }
 
-    /// Clip art is a vector drawing we can't read yet. It gets its place among the other objects now, and its picture in `drawArt`.
-    private mutating func readArt(_ place: PrintShopPlace) {
-        let object = PageObject(frame: place.bounds, content: .picture(Picture(media: "")))
-        artPlaces.append((object.id, place.bounds))
-        package.project.objects.append(object)
-    }
-
-    /// Cuts the clip art out of the file's preview, a picture of the whole page about 200 pixels wide. What the page without the art shows
-    /// there too (lines, boxes, white paper) is left out, or it would be there twice.
-    private mutating func drawArt() throws {
-        guard !artPlaces.isEmpty else { return }
-        previewArt = artPlaces.count
-        let ids = Set(artPlaces.map(\.id))
-        var bare = package
-        bare.project.objects.removeAll { ids.contains($0.id) }
-        defer { package.project.objects.removeAll { ids.contains($0.id) && package.media[$0.mediaName ?? ""] == nil } }
-        let place = previewArea
-        guard place.width > 0, place.height > 0, let preview, let old = Self.pixels(preview),
-              let new = PageRenderer(bare).image(scale: 1)?.cropping(to: place)
-                .flatMap({ Self.pixels($0, width: preview.width, height: preview.height) }) else { return }
-        let (width, height) = (preview.width, preview.height)
-        let (x, y) = (Double(width) / place.width, Double(height) / place.height)
-        for (id, bounds) in artPlaces {
-            let area = CGRect(x: (bounds.minX - place.minX) * x, y: (bounds.minY - place.minY) * y, width: bounds.width * x,
-                              height: bounds.height * y).integral
-                .intersection(CGRect(x: 0, y: 0, width: width, height: height))
-            guard !area.isEmpty else { continue }
-            let (columns, rows) = (Int(area.width), Int(area.height))
-            var cut = [UInt8](repeating: 0, count: columns * rows * 4)
-            for row in 0..<rows {
-                for column in 0..<columns {
-                    let at = CGPoint(x: Int(area.minX) + column, y: Int(area.minY) + row)
-                    guard !Self.isExplained(old, by: new, at: at, width: width, height: height) else { continue }
-                    let from = (Int(at.y) * width + Int(at.x)) * 4, to = (row * columns + column) * 4
-                    cut[to..<(to + 4)] = old[from..<(from + 4)]
-                }
-            }
-            guard let image = Self.image(cut, width: columns, height: rows, alpha: .last), let name = addMedia(image) else { continue }
-            package[id]?.content = .picture(Picture(media: name))
-            package[id]?.frame = CGRect(x: place.minX + area.minX / x, y: place.minY + area.minY / y, width: area.width / x,
-                                        height: area.height / y)
+    /// A drawing becomes a PDF picture, so it prints sharp at any size. One that can't be read doesn't stop the rest.
+    private mutating func readArt(_ data: Bytes, _ place: PrintShopPlace) {
+        do {
+            let art = try PrintShopArt(data.slice(14, data.count - 14)), size = place.frame.size
+            let scale = (size.width * size.height / (art.size.width * art.size.height)).squareRoot()
+            guard scale > 0.001, scale < 1000 else { return }
+            let key = Drawing(data: data.bytes, scale: (scale * 1000).rounded() / 1000, isUpsideDown: place.isMirrored)
+            let name = drawings[key] ?? package.addMedia(art.pdf(scale: scale, upsideDown: place.isMirrored), type: "pdf")
+            drawings[key] = name
+            add(place, .picture(Picture(media: name)))
+        } catch {
+            Trace.importing.log("\(error)")
+            otherParts.insert("clip art that can’t be read")
         }
-    }
-
-    /// Whether a pixel of the preview could come from the page without its art: its brightness is within what is there and next to it, and it is
-    /// not more colorful.
-    private static func isExplained(_ old: [UInt8], by new: [UInt8], at point: CGPoint, width: Int, height: Int) -> Bool {
-        func look(_ pixels: [UInt8], _ x: Int, _ y: Int) -> (light: Int, color: Int) {
-            let at = (y * width + x) * 4
-            let (red, green, blue) = (Int(pixels[at]), Int(pixels[at + 1]), Int(pixels[at + 2]))
-            return ((red + green + blue) / 3, max(red, green, blue) - min(red, green, blue))
-        }
-        let (x, y) = (Int(point.x), Int(point.y))
-        let near = (max(y - 2, 0)...min(y + 2, height - 1)).flatMap { y in (max(x - 2, 0)...min(x + 2, width - 1)).map { look(new, $0, y) } }
-        let pixel = look(old, x, y)
-        let light = near.map(\.light), color = near.map(\.color)
-        // Thin lines are paler in our small picture than in the old one.
-        let darkest = light.min() ?? 0, slack = darkest < 248 ? 255 : 24
-        return pixel.color <= (color.max() ?? 0) + 24 && pixel.light >= darkest - slack && pixel.light <= (light.max() ?? 255) + 24
-    }
-
-    /// Red, green, blue and one more byte for each pixel, from the top left.
-    private static func pixels(_ image: CGImage, width: Int? = nil, height: Int? = nil) -> [UInt8]? {
-        guard let context = canvas(width: width ?? image.width, height: height ?? image.height) else { return nil }
-        context.interpolationQuality = .high
-        context.draw(image, in: CGRect(x: 0, y: 0, width: context.width, height: context.height))
-        guard let base = context.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
-        return (0..<context.height).flatMap { Array(UnsafeBufferPointer(start: base + $0 * context.bytesPerRow, count: context.width * 4)) }
     }
 
     private static func canvas(width: Int, height: Int) -> CGContext? {
@@ -433,8 +373,4 @@ private struct Reader {
     private mutating func addMedia(_ image: CGImage) -> String? {
         NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]).map { package.addMedia($0, type: "png") }
     }
-}
-
-private extension PageObject {
-    var mediaName: String? { if case .picture(let picture) = content { picture.media } else { nil } }
 }

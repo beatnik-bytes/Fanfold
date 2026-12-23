@@ -111,6 +111,8 @@ struct PrintShopPlace {
     var down: Double { hypot(transform.c, transform.d) }
     var rotation: Double { atan2(transform.b, transform.a) * 180 / .pi }
     var bounds: CGRect { CGRect(origin: .zero, size: size).applying(transform) }
+    /// Mirrored; `rotation` then takes it for upside down and turned.
+    var isMirrored: Bool { transform.a * transform.d < transform.b * transform.c }
 
     /// The place as a frame before rotation. (A slant, which one project's photos have a trace of, is lost.)
     var frame: CGRect {
