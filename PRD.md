@@ -1,0 +1,133 @@
+# Printshop: design
+
+**Status:** agreed to start, 2026-12-22; M0 is done. "Printshop" is a working name: The Print Shop is a
+registered trademark, so the app needs its own name if it ever leaves this Mac.
+
+## 1. What it is
+
+A Mac app that makes things to print, in the spirit of the 8-bit Print Shop: pick a project, pick a design, change the
+words, print. Three project types first: **greeting cards, calendars, banners**. Signs come free with them (a sign is a
+one-panel project). It opens the old Print Shop 2 projects in `TWPM/` and uses the old clip art.
+
+**Not in scope:** labels, envelopes, CD cases, newsletters, mail merge, photo editing, iPad, Windows `.psf` variants.
+
+## 2. How it feels
+
+- **Start window.** Big project tiles (Card, Calendar, Banner, Sign), recent documents, "Open an old Print Shop
+  project". Then format, then a starting layout or blank. Three steps at most, all skippable.
+- **Editor.** One window per document: sidebar (Art, Photos, Text, Backgrounds, Borders; searchable, drag to place),
+  the canvas, an inspector for the selected object. Standard toolbar, menus, undo, autosave, versions, dark mode.
+- **Panels.** Cards show Front / Inside / Back tabs, plus a Fold preview showing the sheet as it will print.
+- **Direct editing.** Type in place, double-click a calendar day to write in it, snap to guides, arrow keys nudge.
+- **Retro mode** (later, optional): 1-bit art, chunky borders and printer-ribbon colors, on screen and on paper.
+
+## 3. Project types
+
+| Type | Formats | Particular needs |
+|---|---|---|
+| Greeting card | half-fold, quarter-fold; tall or wide | imposition: panels rotated and placed so the fold works; duplex or two-pass |
+| Calendar | month first; then year, week, day; tall or wide | grid from the date, notes and art per day, neighboring days, red Sundays, change month and keep the design, import from Calendar |
+| Banner | horizontal or vertical, any length | length follows the text; prints as tiled sheets with overlap and trim marks, or continuous fanfold |
+| Sign | tall or wide | none |
+
+Paper: US Letter first, then Legal, A4 and Tabloid.
+
+Objects: text box, headline (text shaped along a curve or wave, with outline, shadow, gradient), art, photo, shape, line,
+border, background, calendar grid. All have position, size, rotation, opacity, shadow and order.
+
+## 4. How it is built
+
+- Swift 6 and SwiftPM, macOS 26 or later, arm64 by default. SwiftUI for windows and inspectors; an AppKit view for the
+  canvas and AppKit printing, where SwiftUI falls short. No third-party packages.
+- **Build:** mac-build-kit. `build.sh` copied by its `sync.sh`, our own `build-config.sh` (ad hoc signing), and a line in
+  its `projects.txt`. Warnings are errors.
+
+```
+Sources/PrintshopApp/   (app)      windows, canvas, inspectors
+Sources/PrintshopKit/   (library)  no UI, so all of it is testable
+  Model               document, panels, objects, undo-friendly value types
+  Render              draws a panel into a CGContext: the ONLY drawing code (screen, thumbnail, PDF, printer)
+  Impose              panels to sheets: folds, tiles, overlap, trim marks
+  CalendarGrid        dates to cells
+  LegacyImport        .psf reader, collection reader, clip-art decoder
+  ArtLibrary          index and search
+  DotMatrix           1-bit dithering, ESC/P output
+Sources/printshop-tool/ (CLI)      dump, render to PDF/PNG, index art: for tests and diagnosis
+```
+
+- **Document:** a `.printshop` package: `document.json` (versioned), `media/` (only what the document uses, so it opens on
+  a Mac without the art library), `preview.png`.
+- **Diagnostics:** `Trace` topics, off by default, to stderr: `PRINTSHOP_TRACE=document` (or `all`). Add topics as the
+  parts arrive (import, art, render, print).
+
+## 5. Old projects and art: what the research found
+
+Checked against the files here with the scripts in `research/`. "Known" was tested; "open" was not solved.
+
+**`.psf` projects (45 files).** Known: all 45 use one record container: a 56-byte big-endian header (`0000a679 MMMM ....
+PSD5RDOC`, child count, sizes, data length), nested records, little-endian contents. Found inside: a JPEG preview,
+project type, page objects by name (Monthly Calendar, Text, Headline, RowGraphic), each day's text as RTF, and the art
+itself, embedded, so a project does not need the collections. Open: exact fields for position, headline shape and grid
+style; 'long tail' records.
+
+**The original app.** Known: its installer payload unpacks completely (1,976 files, 736 MB, into `research/original/app`).
+
+| Source | Contents | State |
+|---|---|---|
+| `GR04`, `GR08` collections | 6,372 vector pictures with names, categories, keywords | item and name tables readable |
+| `PHOTOS2/` | 10,851 JPEGs in category folders; most 400 to 999 px wide | usable now; good to about 2 to 3 inches in print |
+| `PH*` collections | more photos (JPEG) | same container; not indexed yet |
+| Borders, lines, backgrounds, layouts, QuickStart designs | `.brc .lnc .bkc .lyc .rmc` | same container; contents not decoded |
+| Fonts | 243 `.dfont` files | to check: that macOS 27 still loads them |
+| `COLLEXNS2/` | **empty** in this copy | the user has the original art CD: copy it from there |
+
+**Clip-art drawing format** (the main technical risk). Known: a picture is a small header, then drawing commands:
+colors, and move / line / curve / close with coordinates. 585 of the 6,372 are stored uncompressed, which lets us learn
+the commands first. Open: the other 5,787 are compressed in blocks with a scheme not yet identified. If reading samples
+does not crack it, the next route is the decoder in the old app's PowerPC code (`PSFoundation`). If that fails too, imported
+projects fall back to the embedded low-resolution preview for that art, and the library offers photos only.
+
+**Truth to test against:** `TWPM Calendar October 2008` and `March 2006` exist as both `.psf` and PDF.
+
+**Import promise:** an old project opens as an editable document with its text, dates and art in place. It is never
+written back. Anything not understood is listed in an import report, not dropped silently.
+
+## 6. Dot-matrix printing
+
+Realistic, and cheap to start: this macOS still includes Epson 9-pin, Epson 24-pin and Oki 9-pin drivers.
+
+1. **Through macOS.** The adapter must present itself as a USB *printer* (most USB-to-parallel printer cables do; USB-serial
+   ones don't). Then the printer is added in System Settings with the built-in driver, and any project prints.
+2. **Our own ESC/P output**, for what the driver does badly: crisp 1-bit art, fanfold banners with no gap at the
+   perforation, draft mode, ribbon colors. Sent as a raw job to the same queue. Testable without a printer by drawing the
+   bytes back into an image.
+
+**The printer:** a Panasonic KX-P, model not yet known. The family imitates Epson printers: the KX-P1124 (24-pin) an Epson
+LQ by default, the KX-P1091 (9-pin) an Epson RX-80, set by DIP switches. So: Epson 24-pin driver for the first, 9-pin
+for the second, and the model decides which ESC/P dialect we write.
+
+Risk: Apple has deprecated printer drivers for years, so step 2 also protects against step 1 disappearing.
+
+## 7. Privacy and rights
+
+- `TWPM/` holds a school's and family's documents. It stays out of git, and tests that need it skip when it is absent;
+  committed fixtures are made up.
+- The old app, its art and its fonts are licensed to the owner of that copy: they stay out of git and out of the DMG. The
+  app builds its library from your copy, into Application Support.
+
+## 8. Milestones
+
+Each ends with something to try, and tests that fail without the work.
+
+| | Deliverable | Done when |
+|---|---|---|
+| M0 | Project, kit, empty document app | `./build.sh --dmg` makes an app that opens, saves, reopens |
+| M1 | Editor, text, images, **month calendar**, printing | a new October calendar can be made and printed |
+| M2 | **`.psf` import** without vector art | all 45 open; October 2008 matches its PDF in text, dates, layout |
+| M3 | Clip-art decoder, art library with search | the pumpkin and harvest corn match the PDF; library searchable |
+| M4 | **Greeting cards**, headline shapes | a quarter-fold card prints and folds correctly |
+| M5 | **Banners**, tiled | a banner tapes together with aligned seams |
+| M6 | **Dot matrix**, retro mode | prints on the real printer |
+| M7 | Borders, backgrounds, QuickStart designs, other calendar kinds | as far as the formats allow |
+
+Calendars come first because 41 of the 45 old projects are calendars, so M1 and M2 check each other.

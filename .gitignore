@@ -1,0 +1,13 @@
+# The old app, its art, and private old projects: never committed (PRD.md section 7)
+/TWPM/
+/Printshop/
+/Printshop Art/
+/*.dmg
+/research/original/
+
+# Build output
+/build/
+.build/
+.swiftpm/
+xcuserdata/
+.DS_Store
