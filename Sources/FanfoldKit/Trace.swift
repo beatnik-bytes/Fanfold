@@ -1,10 +1,10 @@
 import Foundation
 
-/// Diagnostic lines by topic, off unless named in PRINTSHOP_TRACE ("document,render", or "all"). They go to stderr.
+/// Diagnostic lines by topic, off unless named in FANFOLD_TRACE ("document,render", or "all"). They go to stderr.
 public enum Trace: String, CaseIterable, Sendable {
     case document
 
-    private static let enabled = topics(in: ProcessInfo.processInfo.environment["PRINTSHOP_TRACE"])
+    private static let enabled = topics(in: ProcessInfo.processInfo.environment["FANFOLD_TRACE"])
 
     static func topics(in list: String?) -> Set<Trace> {
         let names = (list ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }

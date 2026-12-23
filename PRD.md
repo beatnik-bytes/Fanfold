@@ -1,7 +1,7 @@
-# Printshop: design
+# Fanfold: design
 
-**Status:** agreed to start, 2026-12-22; M0 is done. "Printshop" is a working name: The Print Shop is a
-registered trademark, so the app needs its own name if it ever leaves this Mac.
+**Status:** agreed to start, 2026-12-22; M0 is done. The user chose "Fanfold" as the name for now
+(2026-12-23). It was checked with light web searches only, not as a trademark.
 
 ## 1. What it is
 
@@ -43,8 +43,8 @@ border, background, calendar grid. All have position, size, rotation, opacity, s
   its `projects.txt`. Warnings are errors.
 
 ```
-Sources/PrintshopApp/   (app)      windows, canvas, inspectors
-Sources/PrintshopKit/   (library)  no UI, so all of it is testable
+Sources/FanfoldApp/   (app)      windows, canvas, inspectors
+Sources/FanfoldKit/   (library)  no UI, so all of it is testable
   Model               document, panels, objects, undo-friendly value types
   Render              draws a panel into a CGContext: the ONLY drawing code (screen, thumbnail, PDF, printer)
   Impose              panels to sheets: folds, tiles, overlap, trim marks
@@ -52,12 +52,12 @@ Sources/PrintshopKit/   (library)  no UI, so all of it is testable
   LegacyImport        .psf reader, collection reader, clip-art decoder
   ArtLibrary          index and search
   DotMatrix           1-bit dithering, ESC/P output
-Sources/printshop-tool/ (CLI)      dump, render to PDF/PNG, index art: for tests and diagnosis
+Sources/fanfold-tool/ (CLI)      dump, render to PDF/PNG, index art: for tests and diagnosis
 ```
 
-- **Document:** a `.printshop` package: `document.json` (versioned), `media/` (only what the document uses, so it opens on
+- **Document:** a `.fanfold` package: `document.json` (versioned), `media/` (only what the document uses, so it opens on
   a Mac without the art library), `preview.png`.
-- **Diagnostics:** `Trace` topics, off by default, to stderr: `PRINTSHOP_TRACE=document` (or `all`). Add topics as the
+- **Diagnostics:** `Trace` topics, off by default, to stderr: `FANFOLD_TRACE=document` (or `all`). Add topics as the
   parts arrive (import, art, render, print).
 
 ## 5. Old projects and art: what the research found
@@ -79,7 +79,7 @@ style; 'long tail' records.
 | `PH*` collections | more photos (JPEG) | same container; not indexed yet |
 | Borders, lines, backgrounds, layouts, QuickStart designs | `.brc .lnc .bkc .lyc .rmc` | same container; contents not decoded |
 | Fonts | 243 `.dfont` files | to check: that macOS 27 still loads them |
-| `COLLEXNS2/` | **empty** in this copy | the user has the original art CD: copy it from there |
+| `COLLEXNS2/` | **empty**, on the original art CD too | nothing to recover: the CD and this copy match by file name and size |
 
 **Clip-art drawing format** (the main technical risk). Known: a picture is a small header, then drawing commands:
 colors, and move / line / curve / close with coordinates. 585 of the 6,372 are stored uncompressed, which lets us learn
@@ -102,7 +102,8 @@ Realistic, and cheap to start: this macOS still includes Epson 9-pin, Epson 24-p
    perforation, draft mode, ribbon colors. Sent as a raw job to the same queue. Testable without a printer by drawing the
    bytes back into an image.
 
-**The printer:** a Panasonic KX-P, model not yet known. The family imitates Epson printers: the KX-P1124 (24-pin) an Epson
+**The printer:** none to test with; the user's was a Panasonic KX-P, exact model unknown. Printing is tested on the user's laser
+and inkjet printers, and dot matrix waits until there is a printer. The family imitates Epson printers: the KX-P1124 (24-pin) an Epson
 LQ by default, the KX-P1091 (9-pin) an Epson RX-80, set by DIP switches. So: Epson 24-pin driver for the first, 9-pin
 for the second, and the model decides which ESC/P dialect we write.
 
@@ -127,7 +128,7 @@ Each ends with something to try, and tests that fail without the work.
 | M3 | Clip-art decoder, art library with search | the pumpkin and harvest corn match the PDF; library searchable |
 | M4 | **Greeting cards**, headline shapes | a quarter-fold card prints and folds correctly |
 | M5 | **Banners**, tiled | a banner tapes together with aligned seams |
-| M6 | **Dot matrix**, retro mode | prints on the real printer |
+| M6 | **Dot matrix**, retro mode | the ESC/P bytes draw back to the right image; on paper only if a printer turns up |
 | M7 | Borders, backgrounds, QuickStart designs, other calendar kinds | as far as the formats allow |
 
 Calendars come first because 41 of the 45 old projects are calendars, so M1 and M2 check each other.

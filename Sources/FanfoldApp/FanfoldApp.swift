@@ -1,9 +1,9 @@
-import PrintshopKit
+import FanfoldKit
 import SwiftUI
 import UniformTypeIdentifiers
 
 @main
-struct PrintshopApp: App {
+struct FanfoldApp: App {
     var body: some Scene {
         DocumentGroup(newDocument: ProjectFile()) { file in
             EditorView(project: file.$document.package.project)
@@ -14,11 +14,11 @@ struct PrintshopApp: App {
 
 extension UTType {
     /// Declared in Resources/Info.plist.
-    static let printshopProject = UTType(exportedAs: "com.beatnik-bytes.printshop.project")
+    static let fanfoldProject = UTType(exportedAs: "com.beatnik-bytes.fanfold.project")
 }
 
 struct ProjectFile: FileDocument {
-    static let readableContentTypes = [UTType.printshopProject]
+    static let readableContentTypes = [UTType.fanfoldProject]
 
     var package = ProjectPackage()
 

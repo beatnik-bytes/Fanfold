@@ -1,4 +1,4 @@
-import PrintshopKit
+import FanfoldKit
 import SwiftUI
 
 struct EditorView: View {

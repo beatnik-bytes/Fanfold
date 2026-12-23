@@ -1,13 +1,13 @@
 import Foundation
 import Testing
-@testable import PrintshopKit
+@testable import FanfoldKit
 
 private func wrapper(json: String) -> FileWrapper {
     FileWrapper(directoryWithFileWrappers: ["document.json": FileWrapper(regularFileWithContents: Data(json.utf8))])
 }
 
 @Test func savedProjectReopensTheSame() throws {
-    let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).printshop")
+    let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).fanfold")
     defer { try? FileManager.default.removeItem(at: url) }
     let original = ProjectPackage(project: Project(kind: .calendar, paper: .a4, orientation: .wide),
                                   media: ["pumpkin.png": Data([1, 2, 3])])

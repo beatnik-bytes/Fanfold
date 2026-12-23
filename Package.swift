@@ -4,12 +4,12 @@ import PackageDescription
 let strict: [SwiftSetting] = [.treatAllWarnings(as: .error)]
 
 let package = Package(
-    name: "Printshop",
+    name: "Fanfold",
     platforms: [.macOS(.v26)],
     targets: [
-        .target(name: "PrintshopKit", swiftSettings: strict),
-        .executableTarget(name: "PrintshopApp", dependencies: ["PrintshopKit"], swiftSettings: strict),
-        .executableTarget(name: "printshop-tool", dependencies: ["PrintshopKit"], swiftSettings: strict),
-        .testTarget(name: "PrintshopKitTests", dependencies: ["PrintshopKit"], swiftSettings: strict),
+        .target(name: "FanfoldKit", swiftSettings: strict),
+        .executableTarget(name: "FanfoldApp", dependencies: ["FanfoldKit"], swiftSettings: strict),
+        .executableTarget(name: "fanfold-tool", dependencies: ["FanfoldKit"], swiftSettings: strict),
+        .testTarget(name: "FanfoldKitTests", dependencies: ["FanfoldKit"], swiftSettings: strict),
     ]
 )

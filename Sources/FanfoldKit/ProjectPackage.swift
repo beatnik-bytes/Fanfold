@@ -1,6 +1,6 @@
 import Foundation
 
-/// A `.printshop` document on disk: a folder holding `document.json` and `media/`.
+/// A `.fanfold` document on disk: a folder holding `document.json` and `media/`.
 public struct ProjectPackage: Equatable, Sendable {
     /// The newest `document.json` this app reads, and the one it writes.
     public static let formatVersion = 1
@@ -12,7 +12,7 @@ public struct ProjectPackage: Equatable, Sendable {
 
         public var errorDescription: String? {
             switch self {
-            case .notAProject: "This isn’t a Printshop project: it has no document.json."
+            case .notAProject: "This isn’t a Fanfold project: it has no document.json."
             case .madeByNewerVersion: "This project was made by a newer version of the app."
             case .damaged(let detail): "This project is damaged and can’t be read. (\(detail))"
             }

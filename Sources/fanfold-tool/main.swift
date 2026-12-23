@@ -1,9 +1,9 @@
 import Foundation
-import PrintshopKit
+import FanfoldKit
 
 let arguments = CommandLine.arguments.dropFirst()
 guard arguments.count == 2, arguments.first == "info", let path = arguments.last else {
-    FileHandle.standardError.write(Data("usage: printshop-tool info FILE.printshop\n".utf8))
+    FileHandle.standardError.write(Data("usage: fanfold-tool info FILE.fanfold\n".utf8))
     exit(2)
 }
 do {

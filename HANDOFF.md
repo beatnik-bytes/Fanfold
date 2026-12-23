@@ -1,20 +1,19 @@
-# Handoff (2026-12-22)
+# Handoff (2026-12-23)
 
-**Status:** M0 done: an empty document app builds with the shared build.sh, opens projects and passes its tests; M1 (editor and month calendar) is next.
+**Status:** M0 done, named Fanfold and on GitHub: an empty document app that builds, opens projects and passes its tests; M1 (editor and month calendar) is next.
 
 ## Now
-- Nothing running. No git remote yet, so nothing is pushed.
+- Nothing running. The folder is still `Printshop` (as in mac-build-kit's `projects.txt`); only the app was renamed.
 
 ## Done lately
-- First commit: design (`PRD.md`), M0 app, `PrintshopKit`, `printshop-tool`, tests, format research scripts.
-- mac-build-kit: `Printshop` added to `projects.txt`. Its README's project table has no row for it yet (that file has the
-  user's uncommitted edits).
+- Renamed to Fanfold: targets, bundle ID, `.fanfold` extension and its type identifier, `FANFOLD_TRACE`, `fanfold-tool`.
+  Took in mac-build-kit's `build.sh` version 3. Remote: `git@github.com:beatnik-bytes/Fanfold.git`.
+- Art CD compared with `Printshop Art/`: same files by name and size (Finder files aside), `COLLEXNS2` empty on both.
+- 5344735 Design, M0 app, tests, format research scripts.
 
 ## Next
-1. User picks a name. Rename before real documents exist: it touches the bundle ID, the `.printshop` extension and its
-   type identifier (`Resources/Info.plist`, `PrintshopApp.swift`), and `APP_NAME`.
-2. M1: objects in the model, canvas, text, images, month calendar, printing.
-3. Copy the art CD into `Printshop Art/` when it is mounted, and index `COLLEXNS2`.
+1. M1: objects in the model, canvas, text, images, month calendar, printing (tested on the user's laser and inkjet).
+2. M2: `.psf` import.
 
 ## Open leads
 - Saving from the app's own File menu has not been tried by hand; the reading and writing code is tested.
@@ -24,8 +23,8 @@
 - `research/original/` (unpacked old app, user guide text) is gitignored; `unpack_installer.py` and `catalog.m` rebuild it.
 - The two updater DMGs have not been opened.
 - Whether macOS 27 loads the 243 `.dfont` fonts.
+- mac-build-kit's README project table has no row for this project (that file has the user's uncommitted edits).
 
 ## Waiting on the user
-- The app's name; an app icon follows from it.
-- An empty private GitHub repository to push to (`gh` is not installed here).
-- The art CD in a drive; the Panasonic's exact model (KX-P….) and whether it still exists.
+- Whether to rename the project folder to `Fanfold` too (also `projects.txt`; best done between sessions).
+- An app icon, or a wish for one.

@@ -1,7 +1,7 @@
 #!/bin/bash
 # build.sh: builds this project's Mac app and, on request, a DMG to install it from.
 #
-# Every project has this same script with the same options (mac-build-kit, version 2); what is particular to
+# Every project has this same script with the same options (mac-build-kit, version 3); what is particular to
 # the project (its app's name, how it is compiled and bundled, its signing default) is in build-config.sh
 # beside it. Don't edit this copy: change the master in mac-build-kit and run its sync.sh.
 #
@@ -18,8 +18,9 @@
 #   --notarize      have Apple notarize the app (or the DMG, with --dmg) and staple the ticket, so it opens
 #                   on any Mac without a Gatekeeper warning; implies --sign
 #   --release       the same as --sign --notarize --dmg
-#   --arch ARCH     arm64 (Apple Silicon only, the default), x86_64 (Intel only) or universal (both). The app is
-#                   build/<App>.app whichever it is; an x86_64 or universal DMG has that added to its name
+#   --arch ARCH     arm64 (Apple Silicon only), x86_64 (Intel only) or universal (both); without it, the
+#                   architecture of the Mac it is built on. The app is build/<App>.app whichever it is; an x86_64
+#                   or universal DMG has that added to its name, on either kind of Mac
 #   --skip-tests    skip the project's tests, for projects whose build runs them
 #   --clean         delete this script's earlier output (and the project's build cache) first
 #   --list          list the targets, for projects with more than one app
@@ -38,7 +39,7 @@
 #                     xcrun notarytool store-credentials <profile> --apple-id <Apple ID> --team-id <team ID>
 set -euo pipefail
 
-KIT_VERSION=2
+KIT_VERSION=3
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
 BUILD_DIR="$ROOT/build"
@@ -50,6 +51,13 @@ die() { echo "error: $*" >&2; exit 1; }
 step() { echo "▶ $*"; }
 
 # ── Helpers for build-config.sh ──────────────────────────────────────────────────────────────────────────
+
+# native_arch: this Mac's own architecture. (In a terminal running under Rosetta, uname says x86_64 on Apple
+# Silicon too; hw.optional.arm64 tells them apart, and doesn't exist on an Intel Mac.)
+native_arch() {
+  if [ "$(uname -m)" = arm64 ] || [ "$(sysctl -n hw.optional.arm64 2>/dev/null || true)" = 1 ]; then echo arm64
+  else echo x86_64; fi
+}
 
 # arch_names: the architectures of $ARCH, as lipo and xcodebuild's ARCHS name them.
 arch_names() { if [ "$ARCH" = universal ]; then echo "arm64 x86_64"; else echo "$ARCH"; fi; }
@@ -91,7 +99,8 @@ codesign_file() {
 
 # ── Options ──────────────────────────────────────────────────────────────────────────────────────────────
 
-DMG=0; INSTALL=0; OPEN=0; NOTARIZE=0; CLEAN=0; LIST=0; SKIP_TESTS="${SKIP_TESTS:-}"; ARCH=arm64; SIGN_CHOICE=""
+DMG=0; INSTALL=0; OPEN=0; NOTARIZE=0; CLEAN=0; LIST=0; SKIP_TESTS="${SKIP_TESTS:-}"; SIGN_CHOICE=""
+NATIVE_ARCH="$(native_arch)"; ARCH="$NATIVE_ARCH"
 REQUESTED=()
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -123,7 +132,7 @@ TARGETS=""; DEFAULT_TARGETS=""; SELF_SIGNED=0
 . "$ROOT/build-config.sh"
 case "$ARCH" in arm64|x86_64|universal) ;; *) die "--arch takes arm64, x86_64 or universal" ;; esac
 declare -F build_app > /dev/null || die "build-config.sh doesn't define build_app"
-export ROOT BUILD_DIR WORK_DIR SKIP_TESTS ARCH
+export ROOT BUILD_DIR WORK_DIR SKIP_TESTS ARCH NATIVE_ARCH
 
 if [ "$LIST" = 1 ]; then
   if [ -n "$TARGETS" ]; then echo "$TARGETS" | tr ' ' '\n'; else echo "(one app: $APP_NAME)"; fi
