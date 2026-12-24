@@ -90,6 +90,10 @@ struct Editor {
         }
     }
 
+    func addShape(_ form: DrawnShape.Form) {
+        state.select(package.wrappedValue.addShape(form, on: panel))
+    }
+
     func addArt(_ item: ArtItem) {
         do {
             guard let library = ArtStore.shared.library else { return }
@@ -189,6 +193,9 @@ struct EditorCommands: Commands {
         CommandMenu("Insert") {
             EditorItem("Text Box") { $0.addText() }.keyboardShortcut("t", modifiers: [.command, .option])
             EditorItem("Headline") { $0.addHeadline() }.keyboardShortcut("h", modifiers: [.command, .option, .shift])
+            Menu("Shape") {
+                ForEach(DrawnShape.Form.offered, id: \.self) { form in EditorItem(form.label) { $0.addShape(form) } }
+            }
             EditorItem("Picture…") { $0.addPicture() }.keyboardShortcut("i", modifiers: [.command, .option])
             EditorItem("Art…") { $0.state.showArt(.all) }
             EditorItem("Border…") { $0.state.showArt(.borders) }

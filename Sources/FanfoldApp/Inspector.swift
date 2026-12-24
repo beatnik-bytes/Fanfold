@@ -16,14 +16,34 @@ struct Inspector: View {
                 case .calendar(let calendar): CalendarControls(calendar: content(id, calendar) { .calendar($0) }, day: state.day)
                 case .border(let border): BorderControls(border: content(id, border) { .border($0) }, change: { state.showArt(.borders) })
                 case .line: LineControls { state.showArt(.lines) }
+                case .shape(let shape): ShapeControls(shape: content(id, shape) { .shape($0) }, picture: choosePicture)
                 case .picture: EmptyView()
                 }
                 PlacementControls(object: Binding { package[id] ?? object } set: { package[id] = $0 })
             } else {
                 PageControls(project: $package.project)
+                Section(package.project.kind == .card ? "Background of the \(state.panel.rawValue.capitalized)" : "Background") {
+                    FillControls(fill: $package.project.backgrounds[state.panel], picture: choosePicture)
+                }
             }
         }
         .formStyle(.grouped)
+    }
+
+    private func choosePicture() -> Fill? {
+        let choice = NSOpenPanel()
+        choice.allowedContentTypes = [.image, .pdf]
+        choice.message = "Choose a picture to fill it with"
+        guard choice.runModal() == .OK, let url = choice.url else { return nil }
+        do {
+            guard let fill = package.addFill(try Data(contentsOf: url), type: url.pathExtension) else {
+                throw CocoaError(.fileReadCorruptFile, userInfo: [NSURLErrorKey: url])
+            }
+            return fill
+        } catch {
+            NSAlert(error: error).runModal()
+            return nil
+        }
     }
 
     private func content<Value>(_ id: UUID, _ value: Value, _ wrap: @escaping (Value) -> PageObject.Content) -> Binding<Value> {
@@ -133,6 +153,123 @@ private struct HeadlineControls: View {
             }
             OptionalColor("Shadow", color: $headline.shadow, initial: .gray)
         }
+    }
+}
+
+private struct ShapeControls: View {
+    @Binding var shape: DrawnShape
+    let picture: () -> Fill?
+
+    var body: some View {
+        Section("Shape") {
+            // An old project's own shape can be changed for one of these, but not back.
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
+                ForEach(DrawnShape.Form.offered.filter { $0 != .line }, id: \.self) { form in
+                    Button { shape.form = form } label: {
+                        SwiftUI.Canvas { context, size in
+                            context.fill(Path(DrawnShape(form).path(in: CGRect(origin: .zero, size: size).insetBy(dx: 12, dy: 5))), with: .foreground)
+                        }
+                        .frame(height: 30)
+                        .foregroundStyle(shape.form == form ? Color.white : Color.primary)
+                        .background(shape.form == form ? Color.accentColor : Color.primary.opacity(0.06), in: .rect(cornerRadius: 6))
+                    }
+                    .buttonStyle(.plain)
+                    .help(form.label)
+                    .accessibilityLabel(form.label)
+                    .accessibilityAddTraits(shape.form == form ? .isSelected : [])
+                }
+            }
+            .disabled(shape.form == .line)
+        }
+        if shape.form != .line { Section("Fill") { FillControls(fill: $shape.fill, picture: picture) } }
+        Section(shape.form == .line ? "Line" : "Outline") {
+            if shape.form == .line {
+                StyleColor("Color", color: Binding { shape.outline ?? .black } set: { shape.outline = $0 })
+            } else {
+                OptionalColor("Outline", color: $shape.outline, initial: .black)
+            }
+            if shape.outline != nil {
+                LabeledContent("Thickness") {
+                    TextField("Thickness", value: Binding { shape.outlineWidth } set: { shape.outlineWidth = min(max($0, 0.25), 72) },
+                              format: .number.precision(.fractionLength(0...2)))
+                        .labelsHidden()
+                        .frame(width: 60)
+                }
+            }
+        }
+    }
+}
+
+/// Nothing, a color, a blend of two or a picture.
+private struct FillControls: View {
+    @Binding var fill: Fill?
+    let picture: () -> Fill?
+
+    private enum Kind: String, CaseIterable { case none, color, blend, picture }
+
+    private enum Direction: String, CaseIterable {
+        case down, across, diagonal, round
+        var angle: Double { self == .across ? 0 : self == .diagonal ? 45 : 90 }
+    }
+
+    private var kind: Kind {
+        switch fill {
+        case nil: .none
+        case .color: .color
+        case .blend: .blend
+        case .picture: .picture
+        }
+    }
+
+    /// The color to start with when the kind changes.
+    private var color: RGBA {
+        switch fill {
+        case .color(let color): color
+        case .blend(let blend): blend.stops.first?.color ?? .white
+        default: RGBA(red: 150, green: 200, blue: 240)
+        }
+    }
+
+    var body: some View {
+        Picker("Fill", selection: Binding { kind } set: { new in
+            switch new {
+            case .none: fill = nil
+            case .color: fill = .color(color)
+            case .blend: fill = .blend(Blend(color, .white))
+            case .picture: if let chosen = picture() { fill = chosen }
+            }
+        }) {
+            ForEach(Kind.allCases, id: \.self) { Text($0.rawValue.capitalized) }
+        }
+        switch fill {
+        case nil: EmptyView()
+        case .color(let color): StyleColor("Color", color: Binding { color } set: { fill = .color($0) })
+        case .blend(let blend):
+            if let first = blend.stops.indices.first, let last = blend.stops.indices.last {
+                stop("First color", blend, first)
+                stop("Second color", blend, last)
+            }
+            Picker("Direction", selection: Binding { direction(of: blend) } set: { new in
+                guard let new else { return }
+                fill = .blend(Blend(blend.stops, angle: new.angle, isRound: new == .round))
+            }) {
+                if direction(of: blend) == nil { Text("Other").tag(Direction?.none) }
+                ForEach(Direction.allCases, id: \.self) { Text($0.rawValue.capitalized).tag(Direction?.some($0)) }
+            }
+        case .picture: Button("Change Picture…") { if let chosen = picture() { fill = chosen } }
+        }
+    }
+
+    private func stop(_ name: String, _ blend: Blend, _ index: Int) -> some View {
+        StyleColor(name, color: Binding { blend.stops[index].color } set: {
+            var blend = blend
+            blend.stops[index].color = $0
+            fill = .blend(blend)
+        })
+    }
+
+    private func direction(of blend: Blend) -> Direction? {
+        blend.isRound ? .round : Direction.allCases.first { $0 != .round && $0.angle == blend.angle }
     }
 }
 
@@ -331,6 +468,19 @@ private struct OptionalColor: View {
                 Toggle(name, isOn: Binding { color != nil } set: { color = $0 ? initial : nil })
             }
             .labelsHidden()
+        }
+    }
+}
+
+extension DrawnShape.Form {
+    /// Those to choose from.
+    static let offered = allCases.filter { $0 != .custom }
+
+    var label: String {
+        switch self {
+        case .rounded: "Rounded Rectangle"
+        case .custom: "Shape"
+        default: rawValue.capitalized
         }
     }
 }

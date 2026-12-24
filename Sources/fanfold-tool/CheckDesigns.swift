@@ -9,7 +9,8 @@ private struct Checked {
 }
 
 /// Imports every ready-made project in a folder's collections and compares it with the picture the old app made of it. `word` is one that
-/// the project's name or a note about it has, or `=Kind` for projects with that kind of object.
+/// the project's name or a note about it has, or `=shape`, `=border`, `=line`,
+/// `=blend` or `=background` for projects that have one and no missing photo.
 func checkDesigns(in folder: URL, to output: URL, named word: String?) throws {
     let files = (FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL } ?? [])
         .filter { $0.pathExtension.lowercased() == "rmc" }.sorted { $0.path < $1.path }
@@ -27,6 +28,7 @@ func checkDesigns(in folder: URL, to output: URL, named word: String?) throws {
             let (name, data) = all[index]
             do {
                 let result = try PrintShopImport(Data(data))
+                if word?.first == "=", result.notes.contains(where: { $0.contains("photo that") }) { return }
                 if let word, !(name + result.notes.joined()).localizedCaseInsensitiveContains(word), !result.package.has(word) { return }
                 guard let preview = PrintShopDesigns.preview(Data(data)).flatMap({ NSBitmapImageRep(data: $0)?.cgImage }) else {
                     return lock.withLock { failures["no picture", default: []].append(name) }
@@ -55,8 +57,10 @@ func checkDesigns(in folder: URL, to output: URL, named word: String?) throws {
 
 private extension ProjectPackage {
     func has(_ word: String) -> Bool {
-        project.objects.contains { object in
+        if word == "=background" { return !project.backgrounds.isEmpty }
+        return project.objects.contains { object in
             switch object.content {
+            case .shape(let shape): if word == "=blend", case .blend = shape.fill { true } else { word == "=shape" }
             case .border: word == "=border"
             case .line: word == "=line"
             default: false

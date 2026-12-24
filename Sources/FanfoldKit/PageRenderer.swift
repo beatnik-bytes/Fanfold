@@ -57,7 +57,9 @@ public struct PageRenderer {
         defer { NSGraphicsContext.restoreGraphicsState() }
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
         context.setFillColor(.white)
-        context.fill(CGRect(origin: .zero, size: package.project.size(of: panel)))
+        let page = CGRect(origin: .zero, size: package.project.size(of: panel))
+        context.fill(page)
+        if let background = package.project.backgrounds[panel] { draw(background, in: CGPath(rect: page, transform: nil), page, context) }
         for object in package.objects(on: panel) { draw(object, in: context, hidden: hidden) }
     }
 
@@ -131,8 +133,39 @@ public struct PageRenderer {
             draw(calendar, in: object.frame, context, hiddenDay: hiddenDay)
         case .border(let border): draw(border.cells(in: object.frame), context)
         case .line(let line): draw(line.cells(in: object.frame), context)
+        case .shape(let shape): draw(shape, in: object.frame, context)
         }
         if object.opacity < 1 { context.endTransparencyLayer() }
+    }
+
+    private func draw(_ fill: Fill, in path: CGPath, _ frame: CGRect, _ context: CGContext) {
+        context.saveGState()
+        defer { context.restoreGState() }
+        context.addPath(path)
+        if case .color(let color) = fill {
+            context.setFillColor(color.cgColor)
+            return context.fillPath()
+        }
+        context.clip()
+        switch fill {
+        case .color: break
+        case .blend(let blend): blend.draw(in: frame, context)
+        case .picture(let picture):
+            let size = package.media[picture.media].flatMap { PictureCache.image(picture.media, $0) }?.size ?? frame.size
+            let scale = max(frame.width / size.width, frame.height / size.height)
+            draw(picture, in: CGRect(center: frame.center, size: CGSize(width: size.width * scale, height: size.height * scale)), context)
+        }
+    }
+
+    private func draw(_ shape: DrawnShape, in frame: CGRect, _ context: CGContext) {
+        let path = shape.path(in: frame)
+        if let fill = shape.fill, shape.form != .line { draw(fill, in: path, frame, context) }
+        if let outline = shape.outline {
+            context.addPath(path)
+            context.setStrokeColor(outline.cgColor)
+            context.setLineWidth(shape.outlineWidth)
+            context.strokePath()
+        }
     }
 
     private func draw(_ box: TextBox, in frame: CGRect, _ context: CGContext, hidden: Bool) {
@@ -268,7 +301,7 @@ public struct PageRenderer {
                 let inside = Self.textArea(of: object.frame)
                 let height = TextLayout.size(box.styled, width: inside.width).height
                 return height > object.frame.height ? [(.box(object.id), object.frame)] : []
-            case .headline, .picture, .border, .line: return []
+            case .headline, .picture, .border, .line, .shape: return []
             case .calendar(let calendar):
                 return CalendarLayout(calendar, in: object.frame).days.compactMap { day in
                     let contents = calendar[day: day.cell.key]

@@ -3,11 +3,13 @@
 **Status:** Cards, banners, headlines in shapes, and the old app's borders and lines work in the app and in tests. Quarter-fold and half-fold cards printed and folded successfully (2026-12-24); banners and calendars not tried on paper yet.
 
 ## Now
-- In progress: backgrounds and drawn shapes (first of the user's agreed list, see Next).
+- Step 2 of the list below is next; its biggest gap is photos that designs only name.
 - `build/Fanfold.app` is older than the sources: run `./build.sh` once the user has quit the app.
 - Nothing running. The folder is still `Printshop` (as in mac-build-kit's `projects.txt`); only the app is called Fanfold.
 
 ## Done lately
+- Backgrounds (color, blend, picture; per card panel) and drawn shapes (`Fill.swift`, `DrawnShape.swift`), in the inspector, Insert > Shape and the
+  toolbar; document format version 6. Imports have shapes, groups, blends, opacity, recolored art, the old order, and cards with their three panels.
 - One Side at a Time printing for half-fold cards (`TwoSidedPrinting.swift`), the inside turned by default; banners no longer ask for two-sided
   printing (its test fails on the commit before).
 - App icon: `Resources/Fanfold.icon`, drawn by `research/make_icon.py`, compiled by `build-config.sh`.
@@ -21,7 +23,7 @@
 
 ## Next
 Agreed with the user 2026-12-24, in this order:
-1. Backgrounds (colors, blends, pictures) and drawn shapes, on the page and in imports.
+1. Done: backgrounds and drawn shapes. The controls are untried in the running app.
 2. M7b: the 5,051 ready-made designs and a chooser (PRD section 5 for what they lack; measure with `fanfold-tool check-designs`, `-c release`).
 3. Align, group, snap to guides.
 4. Quotes and verses.
@@ -50,6 +52,7 @@ Later: M6, dot matrix and retro mode. Fix what the user finds on paper first.
 - mac-build-kit's README project table has no row for this project (that file has the user's uncommitted edits).
 
 ## Waiting on the user
+- Try Insert > Shape, and with nothing selected the Background part of the inspector.
 - Quarter-fold and half-fold cards both print right (2026-12-24, the half-fold on the Dell, a side at a time with the inside turned, now the
   default). Not tried: the other half-fold direction (the one tried seems to have been wide), and the Epson.
 - Print a short banner: do the taped seams line up?

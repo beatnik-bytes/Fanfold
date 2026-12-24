@@ -36,6 +36,27 @@ public struct PrintShopArt {
         for _ in 0..<(try data.short(6)) { try reader.next(&shapes) }
     }
 
+    /// A drawing in black and grays in another color: black becomes that color and white stays white.
+    func tinted(_ tint: RGBA) -> PrintShopArt {
+        func change(_ color: RGBA) -> RGBA {
+            let light = (Double(color.red) * 0.299 + Double(color.green) * 0.587 + Double(color.blue) * 0.114) / 255
+            func mix(_ part: UInt8) -> UInt8 { UInt8((Double(part) + (255 - Double(part)) * light).rounded()) }
+            return RGBA(red: mix(tint.red), green: mix(tint.green), blue: mix(tint.blue), alpha: color.alpha)
+        }
+        var result = self
+        for index in result.shapes.indices {
+            switch result.shapes[index].fill {
+            case .color(let color): result.shapes[index].fill = .color(change(color))
+            case .gradient(var gradient):
+                gradient.stops = gradient.stops.map { ($0.place, change($0.color)) }
+                result.shapes[index].fill = .gradient(gradient)
+            case nil: break
+            }
+            result.shapes[index].stroke = result.shapes[index].stroke.map(change)
+        }
+        return result
+    }
+
     fileprivate static func damaged(_ what: String) -> PrintShopRecord.Failure { .damaged("clip art: \(what)") }
 
     /// LZSS in one stream; the blocks of the table are only places in it. Eight items follow each flag byte, lowest bit first: a plain byte

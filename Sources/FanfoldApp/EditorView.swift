@@ -57,6 +57,10 @@ struct EditorView: View {
                         .help("Add a text box")
                     Button("Headline", systemImage: "textformat.size.larger") { editor.addHeadline() }
                         .help("Add big words in a shape")
+                    Menu("Shape", systemImage: "square.on.circle") {
+                        ForEach(DrawnShape.Form.offered, id: \.self) { form in Button(form.label) { editor.addShape(form) } }
+                    }
+                    .help("Add a shape or a straight line")
                     Button("Picture", systemImage: "photo.badge.plus") { editor.addPicture() }
                         .help("Add a picture; you can also drag one onto the page")
                     Button("Print", systemImage: "printer") { editor.print() }

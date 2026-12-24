@@ -50,10 +50,17 @@ struct Old {
         return table
     }
 
-    static func file(wide: Bool = false, margin: Double = 0, preview: Data? = nil, _ objects: [Old]) -> Data {
+    /// `sizes` are those of a card's front and inside, in points.
+    static func file(wide: Bool = false, margin: Double = 0, preview: Data? = nil, format: String = "", sizes: [CGSize] = [], _ objects: [Old]) -> Data {
         let (width, height) = wide ? (792.0, 612.0) : (612.0, 792.0)
         let sheet = [width, height, margin, margin, width - margin, height - margin].map { Int($0 * 20) }
-        let page = Data(count: 471) + sheet.reduce(Data()) { $0 + long($1) } + Data(count: 86)
+        var start = Data(count: 471)
+        if !format.isEmpty {
+            start.replaceSubrange(0xf4..<(0xf8 + format.utf8.count), with: long(format.utf8.count + 1) + Data(format.utf8))
+            let numbers = floats(sizes.flatMap { [$0.width / 72, $0.height / 72] }), at = 0xf8 + format.utf8.count + 1 + 0x38
+            start.replaceSubrange(at..<(at + numbers.count), with: numbers)
+        }
+        let page = start + sheet.reduce(Data()) { $0 + long($1) } + Data(count: 86)
         let thumbnail = preview.map { [Old(name: "TMBN", data: long($0.count) + $0)] } ?? []
         return Old(name: "", children: thumbnail + [Old(name: "PSD5", data: page, children: objects)]).bytes()
     }

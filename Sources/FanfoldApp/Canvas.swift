@@ -464,7 +464,7 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
         switch object.content {
         case .text, .headline: state.editing = .box(object.id)
         case .calendar: state.editing = state.day.map { .day(object.id, $0) }
-        case .picture, .border, .line: return
+        case .picture, .border, .line, .shape: return
         }
         update()
     }
@@ -537,7 +537,7 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
             view.isVerticallyResizable = false
             view.frame = object.frame
             view.textContainerInset = NSSize(width: 0, height: max(0, (object.frame.height - height) / 2))
-        case .picture, .border, .line: return
+        case .picture, .border, .line, .shape: return
         }
         if object.rotation != 0 { view.frameCenterRotation = object.rotation }
     }
@@ -656,6 +656,7 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
             case .picture: return element(.image, object.frame, "Picture", in: self)
             case .border: return element(.image, object.frame, "Border", in: self)
             case .line: return element(.image, object.frame, "Line", in: self)
+            case .shape(let shape): return element(.image, object.frame, shape.form.label, in: self)
             case .calendar(let calendar):
                 let month = element(.group, object.frame, calendar.title(), in: self)
                 month?.setAccessibilityChildren(CalendarLayout(calendar, in: object.frame).days.filter(\.isWritable).compactMap {

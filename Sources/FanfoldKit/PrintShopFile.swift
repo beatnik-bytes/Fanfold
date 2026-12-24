@@ -123,6 +123,13 @@ struct PrintShopPlace {
         outline = min(Double(try view.long(32)), 24)
     }
 
+    /// Makes it at least this wide and high, about its middle.
+    mutating func grow(_ least: Double) {
+        let new = CGSize(width: max(size.width, across > 0 ? least / across : 0), height: max(size.height, down > 0 ? least / down : 0))
+        transform = CGAffineTransform(translationX: (size.width - new.width) / 2, y: (size.height - new.height) / 2).concatenating(transform)
+        size = new
+    }
+
     var across: Double { hypot(transform.a, transform.b) }
     var down: Double { hypot(transform.c, transform.d) }
     var rotation: Double { atan2(transform.b, transform.a) * 180 / .pi }

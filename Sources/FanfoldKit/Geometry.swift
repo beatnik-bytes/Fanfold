@@ -44,10 +44,11 @@ extension PageObject {
     /// A page point as the object sees it when it is not rotated.
     public func unrotated(_ point: CGPoint) -> CGPoint { point.rotated(by: -rotation, about: frame.center) }
 
-    /// A border doesn't cover what it goes around.
+    /// A border doesn't cover what it goes around, nor a shape what is beside it.
     public func contains(_ point: CGPoint) -> Bool {
         let point = unrotated(point)
         if case .border(let border) = content, border.inside(frame).contains(point) { return false }
+        if case .shape(let shape) = content { return shape.contains(point, in: frame) }
         return frame.contains(point)
     }
 

@@ -1,6 +1,6 @@
 # Fanfold: design
 
-**Status:** agreed to start, 2026-12-22; M0 to M5 and M7a are done. The user chose "Fanfold" as the name for now
+**Status:** agreed to start, 2026-12-22; M0 to M5 and M7a are done, and of M7b backgrounds, shapes and panels. The user chose "Fanfold" as the name for now
 (2026-12-23). It was checked with light web searches only, not as a trademark.
 
 ## 1. What it is
@@ -134,12 +134,19 @@ on the opposite side, which are stretched and not repeated), the size of each of
 
 **Ready-made designs (`.rmc`), opened 2026-12-23.** An item (`RMPF`) has its name's offset in `NAMS`, a number, a kind of project and a category, and a
 child `PROJ`: a whole `.psf` file, usually with `ZPD5` in place of `PSD5`: size, packed size, and a file in zlib's format that holds the `PSD5`.
-`fanfold-tool check-designs` imports them all and compares them with their previews. 279 of 5,051 don't open. The others lack
-the page's background, the panels of cards and labels (record `PANL`), photos that are only named, drawn shapes, recolored drawings, and most
-headline shapes (38 numbers are used; 1, 4, 6, 25, 23 and 5 most).
-`PANL`, seen in a few designs so far: 43 bytes for one panel and 12 more for each further one, with children `CBKD` (the background, as for a text box: first
-2 bytes 0 none, 1 a color, 2 a gradient of two colors from 4 on) and `VWDT` (a zero, a count, and the numbers of the panel's objects, back to
-front). The second number of an item is the kind of project: 0 sign, 1 certificate, 10 half-page card, 12 and 13 other cards, 24 envelope.
+`fanfold-tool check-designs` imports them all and compares them with their previews; 277 of the 5,805 files in the collections don't open. The others
+still lack photos that are only named, most headline shapes (38 numbers are used; 1, 4, 6, 25, 23 and 5 most), and the size of labels and envelopes.
+
+**Pages, panels and shapes, solved 2026-12-24** (`PrintShopShape.swift`, `PrintShopImport.swift`; scripts `research/rmc*.py`).
+- `PSD5`: the name of the kind of project at 0xf8, its length before it ("Greeting Card Quarter Fold Tall"); 56 bytes after its end a card's panel size
+  in inches (front, then inside), sometimes height first.
+- `PANL`: one per panel; a card's are front, back, inside. The two numbers 19 bytes before its end are scales: size times scale is the area objects are
+  placed in, from its corner. `VWDT` lists the panel's objects back to front, which is not their order in the file. `CBKD` is the background.
+- A fill (`CBKD`, and in shapes and one-color drawings): 0 none (4 bytes); 1 color (10 bytes, color at 4); 2 blend (kind at 4: 3 straight, 1 and 2 round;
+  angle at 14, counterclockwise; number of colors at 80, then 14 bytes each: color, middle, place); `GT` texture (length less 12 at 8; 16 or 24 bits).
+- `PATH`: steps from 4, two bytes each (0 move, 2 lines and 3 curves with a count, 1 close, 4 end), points in twips, 60 bytes (bounds and unknown), a
+  fill, a fill for the line, and its width in points. The outline touches the object's frame. `PathLine`s are the same.
+- `CDOC`: opacity in percent at 23. Clip art: with a 1 at byte 5 it is in one color, and the color comes after the drawing. Groups hold `COMP`s placed in them.
 
 ## 6. Dot-matrix printing
 

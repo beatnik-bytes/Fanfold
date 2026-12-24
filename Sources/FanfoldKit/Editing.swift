@@ -115,6 +115,26 @@ extension ProjectPackage {
         return object.id
     }
 
+    /// A third of the page wide, or half of a card.
+    public mutating func addShape(_ form: DrawnShape.Form, on panel: Panel = .front) -> UUID {
+        let page = CGSize(width: project.room(on: panel), height: project.size(of: panel).height)
+        let side = min(page.width, page.height) * (project.kind == .card || project.kind == .banner ? 0.5 : 1.0 / 3)
+        let height = switch form {
+        case .line: PageObject.minimumSide
+        case .arrow: side / 2
+        default: side
+        }
+        let object = PageObject(panel: panel, frame: CGRect(center: project.middle(of: panel), size: CGSize(width: side, height: height)),
+                                content: .shape(.new(form)))
+        project.objects.append(object)
+        return object.id
+    }
+
+    /// A picture's name to use in a background or a shape, or nil if the data isn't a picture.
+    public mutating func addFill(_ data: Data, type: String) -> Fill? {
+        PictureCache.size(of: data) == nil ? nil : .picture(Picture(media: addMedia(data, type: type)))
+    }
+
     /// Adds a picture no wider or taller than a third of the page, half of a card's, or most of a banner's narrow side. Nothing happens if the data isn't a picture.
     public mutating func addPicture(_ data: Data, type: String, at center: CGPoint? = nil, on panel: Panel = .front) -> UUID? {
         guard let size = PictureCache.size(of: data) else { return nil }

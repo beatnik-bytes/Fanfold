@@ -52,6 +52,10 @@ private struct Reader {
     var missingFonts: Set<String> = []
     var otherParts: Set<String> = []
     var isBanner = false
+    /// Where objects are being put.
+    var panel = Panel.front
+    /// Of the object being read, and of the groups it is in.
+    var opacity = 1.0
 
     init(_ file: PrintShopRecord) throws {
         self.file = file
@@ -74,11 +78,86 @@ private struct Reader {
     // MARK: The page
 
     mutating func read() throws {
-        let objects = pages.children.filter { $0.name == "COMP" }
-        try readSheet(objects)
-        for object in objects { try readObject(object) }
+        let objects = pages.children.filter { $0.name == "COMP" }, panels = pages.children.filter { $0.name == "PANL" }
+        let isCard = try readCard(panels)
+        if !isCard { try readSheet(objects) }
+        if panels.isEmpty { for object in objects { try readObject(object) } }
+        // The old order: front, back, inside. Only cards of ours have more than one.
+        for (index, record) in panels.enumerated() where index == 0 || isCard {
+            if isCard {
+                panel = [.front, .back, .inside][index]
+                toPage = try cardPlace()
+            }
+            try readBackground(record)
+            // Back to front.
+            let order = try record.child("VWDT").data
+            for place in 0..<(try order.long(4)) {
+                let number = try order.long(8 + place * 4)
+                guard objects.indices.contains(number) else { throw PrintShopRecord.Failure.damaged("object \(number)") }
+                try readObject(objects[number])
+            }
+        }
+        if !isCard, panels.count > 1 { otherParts.insert("all but the first side") }
         if package.project.hasCalendar { package.project.kind = .calendar }
         Trace.importing.log("\(objects.count) objects became \(package.project.objects.count); \(notes.count) notes")
+    }
+
+    // MARK: Cards
+
+    /// What the old app calls this kind of project, such as "Greeting Card Quarter Fold Tall", and where its name ends in the page's record.
+    private var format: (name: String, end: Int) {
+        let start = 0xf8
+        guard let length = try? pages.data.long(start - 4), (1..<200).contains(length), let name = try? pages.data.string(start, length) else { return ("", start) }
+        return (name, start + length)
+    }
+
+    private mutating func readCard(_ panels: [PrintShopRecord]) throws -> Bool {
+        let name = format.name
+        guard name.contains("Greeting Card"), panels.count == 3 else { return false }
+        let paper: Project.Paper = name.contains("A4") || name.contains("A5") ? .a4 : .letter
+        package.project = Project(kind: .card, paper: paper, orientation: name.contains("Wide") ? .wide : .tall,
+                                  fold: name.contains("Half Fold") || name.contains("A5") ? .half : .quarter)
+        return true
+    }
+
+    /// From an old panel to ours, which it fills: its size in inches is after the project's name, and it was printed smaller by the scales in its record.
+    private func cardPlace() throws -> CGAffineTransform {
+        let project = package.project, start = format.end + 0x38
+        var room = CGRect(origin: .zero, size: project.size(of: panel)), isSpread = false
+        if panel == .inside {
+            isSpread = format.name.contains("Spread")
+            // Otherwise it is the half that is seen beside, or under, the front's back.
+            if !isSpread { room = project.orientation == .tall ? room.divided(atDistance: room.width / 2, from: .minXEdge).remainder
+                : room.divided(atDistance: room.height / 2, from: .minYEdge).remainder }
+        }
+        var size = CGSize(width: try pages.data.float(start + (isSpread ? 8 : 0)) * 72, height: try pages.data.float(start + (isSpread ? 12 : 4)) * 72)
+        if (size.width > size.height) != (room.width > room.height) { size = CGSize(width: size.height, height: size.width) }
+        let record = pages.children.filter { $0.name == "PANL" }[panel == .front ? 0 : panel == .back ? 1 : 2].data
+        let scales = (try record.float(record.count - 19), try record.float(record.count - 15))
+        size = CGSize(width: size.width * scales.0, height: size.height * scales.1)
+        guard size.width > 36, size.height > 36 else { throw PrintShopRecord.Failure.damaged("panel \(size)") }
+        let scale = min(room.width / size.width, room.height / size.height)
+        return CGAffineTransform(scaleX: scale, y: scale)
+            .concatenating(CGAffineTransform(translationX: room.midX - size.width * scale / 2, y: room.midY - size.height * scale / 2))
+    }
+
+    private mutating func readBackground(_ record: PrintShopRecord) throws {
+        guard let data = record["CBKD"]?.data else { return }
+        package.project.backgrounds[panel] = try fill(PrintShopFill.read(data).fill, data, size: package.project.size(of: panel))
+    }
+
+    private mutating func fill(_ fill: PrintShopFill, _ data: Bytes, size: CGSize) throws -> Fill? {
+        switch fill {
+        case .none: return nil
+        case .color(let color): return .color(color)
+        case .blend(let blend): return .blend(blend)
+        case .texture:
+            guard let image = try texture(data, size: size), let name = addMedia(image) else {
+                otherParts.insert("texture")
+                return nil
+            }
+            return .picture(Picture(media: name))
+        }
     }
 
     /// Paper size, then where on it the area is that the old printer could reach: objects are placed in that area.
@@ -120,12 +199,14 @@ private struct Reader {
         frame.size.width = max(frame.width, PageObject.minimumSide)
         frame.size.height = max(frame.height, PageObject.minimumSide)
         let rotation = abs(place.rotation) < 0.05 ? 0 : place.rotation
-        package.project.objects.append(PageObject(frame: frame, rotation: rotation, content: content))
+        package.project.objects.append(PageObject(panel: panel, frame: frame, rotation: rotation, opacity: opacity, content: content))
     }
 
-    private mutating func readObject(_ object: PrintShopRecord) throws {
+    private mutating func readObject(_ object: PrintShopRecord, within: CGAffineTransform = .identity, depth: Int = 0) throws {
         let kind = try object.data.string(4, object.data.count - 4)
-        let place = try place(object)
+        let place = try place(object, within: within), outside = opacity
+        defer { opacity = outside }
+        if let settings = object["CDOC"]?.data, settings.count >= 27 { opacity *= min(Double(try settings.long(23)) / 100, 1) }
         Trace.importing.log("\(kind) at \(place.frame.integral), turned \(place.rotation)")
         if kind == "Monthly Calendar", object["Calb"] != nil {
             try readCalendar(object, place)
@@ -141,8 +222,14 @@ private struct Reader {
             readBorder(border.data, place, isLine: false, thickness: kind == "Border" ? Border.pageThickness : Border.smallThickness)
         } else if let line = object[PrintShopRecord.line] {
             readBorder(line.data, place, isLine: true)
+        } else if let path = object["PATH"] {
+            readShape(path.data, place, isLine: kind == "PathLine")
+        } else if object["COMP"] != nil, depth < 10 {
+            // A group, or what the old app made of several things: a logo, a seal, a signature.
+            let own = try PrintShopPlace(object).transform.concatenating(within)
+            for part in object.children where part.name == "COMP" { try readObject(part, within: own, depth: depth + 1) }
         } else {
-            otherParts.insert(kind == "Path" ? "drawn shape" : kind)
+            otherParts.insert(kind)
         }
     }
 
@@ -198,27 +285,59 @@ private struct Reader {
     /// A box's color. A texture becomes a picture behind the box.
     private mutating func readFill(_ object: PrintShopRecord, _ place: PrintShopPlace) throws -> RGBA? {
         guard let data = object["VIEW"]?["CBKD"]?.data, data.count >= 10 else { return nil }
-        if try data.short(0) == 1 { return try data.color(4) }
-        guard try data.slice(0, 2).bytes == Array("GT".utf8), let texture = try texture(data, size: place.frame.size),
-              let name = addMedia(texture) else {
-            otherParts.insert("background of a text box")
-            return nil
-        }
-        add(place, .picture(Picture(media: name)))
-        package.project.objects[package.project.objects.count - 1].opacity = min(Double(try data.short(20)) / 100, 1)
+        let fill = try fill(PrintShopFill.read(data).fill, data, size: place.frame.size)
+        if case .color(let color) = fill { return color }
+        // Text boxes of ours have only colors: a shape behind it has the rest.
+        if let fill { add(place, .shape(DrawnShape(.rectangle, fill: fill))) }
         return nil
     }
 
-    /// A small 16-bit bitmap, repeated to cover the box.
+    private mutating func readShape(_ data: Bytes, _ place: PrintShopPlace, isLine: Bool) {
+        do {
+            let old = try PrintShopShape(data)
+            var place = place
+            if isLine {
+                // Its frame is as high as the line is thick, or more to be taken hold of.
+                let shape = DrawnShape(.line, outline: old.outline ?? .black, outlineWidth: max(old.width * place.down, 0.25))
+                place.grow(PageObject.minimumSide)
+                return add(place, .shape(shape))
+            }
+            let texture = try data.slice(old.fillStart, data.count - old.fillStart)
+            let fill = try fill(old.fill, texture, size: place.frame.size)
+            let size = place.frame.size
+            place.grow(PageObject.minimumSide)
+            let new = place.frame.size
+            // Thin bars stay thin in the middle of a frame that can be taken hold of.
+            let steps = old.steps.mapped { point in
+                let y = place.isMirrored ? 1 - point.y : point.y
+                return CGPoint(x: 0.5 + (point.x - 0.5) * size.width / new.width, y: 0.5 + (y - 0.5) * size.height / new.height)
+            }
+            let (outline, width) = (old.width > 0 ? old.outline : nil, max(old.width, 0.25))
+            if let form = steps.form {
+                add(place, .shape(DrawnShape(form, fill: fill, outline: outline, outlineWidth: width)))
+            } else {
+                add(place, .shape(DrawnShape(steps, fill: fill, outline: outline, outlineWidth: width)))
+            }
+        } catch {
+            Trace.importing.log("\(error)")
+            otherParts.insert("drawn shape that can’t be read")
+        }
+    }
+
+    /// A small bitmap of 16 or 24 bits, repeated to cover an area. It may be partly transparent.
     private func texture(_ data: Bytes, size: CGSize) throws -> CGImage? {
         let scale = try data.float(22)
         let (width, height, bits) = (try data.long(54), try data.long(58), try data.short(64))
-        guard (1...4000).contains(width), (1...4000).contains(height), bits == 16, scale > 0.01, scale < 10 else { return nil }
-        let row = (width * 2 + 3) / 4 * 4
+        guard (1...4000).contains(width), (1...4000).contains(height), bits == 16 || bits == 24, scale > 0.01, scale < 10 else { return nil }
+        let row = (width * bits / 8 + 3) / 4 * 4
         let source = try data.slice(90, row * height)
         var pixels = [UInt8](repeating: 255, count: width * height * 4)
         for y in 0..<height {
             for x in 0..<width {
+                if bits == 24 {
+                    for channel in 0..<3 { pixels[(y * width + x) * 4 + channel] = source.bytes[y * row + x * 3 + 2 - channel] }
+                    continue
+                }
                 // Five bits a color.
                 let value = try source.short(y * row + x * 2)
                 for (channel, shift) in [10, 5, 0].enumerated() { pixels[(y * width + x) * 4 + channel] = UInt8((value >> shift & 31) * 255 / 31) }
@@ -227,6 +346,7 @@ private struct Reader {
         guard let tile = Self.image(pixels, width: width, height: height) else { return nil }
         let detail = 2.0
         guard let context = Self.canvas(width: Int(size.width * detail), height: Int(size.height * detail)) else { return nil }
+        context.setAlpha(min(Double(try data.short(20)) / 100, 1))
         let step = CGSize(width: Double(width) * scale * detail, height: Double(height) * scale * detail)
         var y = Double(context.height)
         while y > 0 {
@@ -349,7 +469,12 @@ private struct Reader {
     /// A drawing becomes a PDF picture, so it prints sharp at any size. One that can't be read doesn't stop the rest.
     private mutating func readArt(_ data: Bytes, _ place: PrintShopPlace) {
         do {
-            let art = try PrintShopArt(data.slice(14, data.count - 14)), size = place.frame.size
+            var art = try PrintShopArt(data.slice(14, data.count - 14))
+            // A drawing in one color can be given another, which comes after it.
+            if data.bytes[5] == 1, let end = try? data.long(0), case .color(let tint) = try? PrintShopFill.read(data, at: 6 + end).fill, tint != .black {
+                art = art.tinted(tint)
+            }
+            let size = place.frame.size
             let scale = (size.width * size.height / (art.size.width * art.size.height)).squareRoot()
             guard scale > 0.001, scale < 1000 else { return }
             let key = Drawing(data: data.bytes, scale: (scale * 1000).rounded() / 1000, isUpsideDown: place.isMirrored)

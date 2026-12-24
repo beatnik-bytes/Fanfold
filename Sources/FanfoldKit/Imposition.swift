@@ -1,7 +1,7 @@
 import CoreGraphics
 
 /// What is edited as one page. Everything but a card has only a front.
-public enum Panel: String, Codable, CaseIterable, Sendable {
+public enum Panel: String, Codable, CodingKeyRepresentable, CaseIterable, Sendable {
     /// The inside is one page across the fold, so that a picture or words can cross it.
     case front, inside, back
 }

@@ -86,12 +86,14 @@ public struct PageObject: Codable, Equatable, Identifiable, Sendable {
         case calendar(MonthCalendar)
         case border(Border)
         case line(TrimLine)
+        case shape(DrawnShape)
 
         /// The names of the files it needs.
         var media: [String] {
             switch self {
             case .text, .headline, .calendar: []
             case .picture(let picture): [picture.media]
+            case .shape(let shape): shape.fill?.media ?? []
             case .border(let border): border.pieces.values.map(\.media)
             case .line(let line): [line.left.media, line.middle.media] + (line.right.map { [$0.media] } ?? [])
             }
@@ -127,7 +129,7 @@ public struct PageObject: Codable, Equatable, Identifiable, Sendable {
 
 /// Saved with the kind of content as the key: `{"text": {…}}`.
 extension PageObject.Content: Codable {
-    private enum Key: String, CodingKey { case text, headline, picture, calendar, border, line }
+    private enum Key: String, CodingKey { case text, headline, picture, calendar, border, line, shape }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: Key.self)
@@ -138,6 +140,7 @@ extension PageObject.Content: Codable {
         case .calendar: self = .calendar(try container.decode(MonthCalendar.self, forKey: .calendar))
         case .border: self = .border(try container.decode(Border.self, forKey: .border))
         case .line: self = .line(try container.decode(TrimLine.self, forKey: .line))
+        case .shape: self = .shape(try container.decode(DrawnShape.self, forKey: .shape))
         case nil: throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "unknown object"))
         }
     }
@@ -151,6 +154,7 @@ extension PageObject.Content: Codable {
         case .calendar(let calendar): try container.encode(calendar, forKey: .calendar)
         case .border(let border): try container.encode(border, forKey: .border)
         case .line(let line): try container.encode(line, forKey: .line)
+        case .shape(let shape): try container.encode(shape, forKey: .shape)
         }
     }
 }

@@ -32,6 +32,8 @@ public struct Project: Codable, Equatable, Sendable {
     public var fold: Fold?
     /// How many sheets a banner is long. Only banners have one.
     public var length: Int?
+    /// Behind everything, to the edges of the page. White where there is none.
+    public var backgrounds: [Panel: Fill]
     /// Back to front, those of all panels together.
     public var objects: [PageObject]
 
@@ -39,16 +41,17 @@ public struct Project: Codable, Equatable, Sendable {
     public static let margin: CGFloat = 36
 
     public init(kind: Kind = .sign, paper: Paper = .letter, orientation: Orientation = .tall, fold: Fold? = nil, length: Int? = nil,
-                objects: [PageObject] = []) {
+                backgrounds: [Panel: Fill] = [:], objects: [PageObject] = []) {
         self.kind = kind
         self.paper = paper
         self.orientation = orientation
         self.fold = fold ?? (kind == .card ? .quarter : nil)
         self.length = length ?? (kind == .banner ? 3 : nil)
+        self.backgrounds = backgrounds
         self.objects = objects
     }
 
-    /// Version 1 had no objects, and versions before 4 no fold or length.
+    /// Version 1 had no objects, versions before 4 no fold or length, and versions before 6 no backgrounds.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         kind = try container.decode(Kind.self, forKey: .kind)
@@ -56,6 +59,7 @@ public struct Project: Codable, Equatable, Sendable {
         orientation = try container.decode(Orientation.self, forKey: .orientation)
         fold = try container.decodeIfPresent(Fold.self, forKey: .fold) ?? (kind == .card ? .quarter : nil)
         length = try container.decodeIfPresent(Int.self, forKey: .length).map { min(max($0, 1), Self.longest) } ?? (kind == .banner ? 3 : nil)
+        backgrounds = try container.decodeIfPresent([Panel: Fill].self, forKey: .backgrounds) ?? [:]
         objects = try container.decodeIfPresent([PageObject].self, forKey: .objects) ?? []
     }
 
