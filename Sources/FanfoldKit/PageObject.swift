@@ -81,35 +81,47 @@ public struct Picture: Codable, Equatable, Sendable {
 public struct PageObject: Codable, Equatable, Identifiable, Sendable {
     public enum Content: Equatable, Sendable {
         case text(TextBox)
+        case headline(Headline)
         case picture(Picture)
         case calendar(MonthCalendar)
     }
 
     public var id: UUID
-    /// Before rotation; in points from the page's top left corner.
+    public var panel: Panel
+    /// Before rotation; in points from the panel's top left corner.
     public var frame: CGRect
     /// Degrees clockwise, about the middle.
     public var rotation: Double
     public var opacity: Double
     public var content: Content
 
-    public init(id: UUID = UUID(), frame: CGRect, rotation: Double = 0, opacity: Double = 1, content: Content) {
+    public init(id: UUID = UUID(), panel: Panel = .front, frame: CGRect, rotation: Double = 0, opacity: Double = 1, content: Content) {
         self.id = id
+        self.panel = panel
         self.frame = frame
         self.rotation = rotation
         self.opacity = opacity
         self.content = content
     }
+
+    /// Versions before 4 had no panels.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(id: try container.decode(UUID.self, forKey: .id), panel: try container.decodeIfPresent(Panel.self, forKey: .panel) ?? .front,
+                  frame: try container.decode(CGRect.self, forKey: .frame), rotation: try container.decode(Double.self, forKey: .rotation),
+                  opacity: try container.decode(Double.self, forKey: .opacity), content: try container.decode(Content.self, forKey: .content))
+    }
 }
 
 /// Saved with the kind of content as the key: `{"text": {…}}`.
 extension PageObject.Content: Codable {
-    private enum Key: String, CodingKey { case text, picture, calendar }
+    private enum Key: String, CodingKey { case text, headline, picture, calendar }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: Key.self)
         switch container.allKeys.first {
         case .text: self = .text(try container.decode(TextBox.self, forKey: .text))
+        case .headline: self = .headline(try container.decode(Headline.self, forKey: .headline))
         case .picture: self = .picture(try container.decode(Picture.self, forKey: .picture))
         case .calendar: self = .calendar(try container.decode(MonthCalendar.self, forKey: .calendar))
         case nil: throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "unknown object"))
@@ -120,6 +132,7 @@ extension PageObject.Content: Codable {
         var container = encoder.container(keyedBy: Key.self)
         switch self {
         case .text(let box): try container.encode(box, forKey: .text)
+        case .headline(let headline): try container.encode(headline, forKey: .headline)
         case .picture(let picture): try container.encode(picture, forKey: .picture)
         case .calendar(let calendar): try container.encode(calendar, forKey: .calendar)
         }

@@ -3,7 +3,7 @@ import Foundation
 /// A `.fanfold` document on disk: a folder holding `document.json` and `media/`.
 public struct ProjectPackage: Equatable, Sendable {
     /// The newest `document.json` this app reads, and the one it writes.
-    public static let formatVersion = 3
+    public static let formatVersion = 4
 
     public enum ReadError: LocalizedError, Equatable {
         case notAProject

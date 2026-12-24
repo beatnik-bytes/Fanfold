@@ -56,8 +56,8 @@ private func wrapper(json: String) -> FileWrapper {
 }
 
 @Test func refusesNewerVersionEvenIfItsContentsAreUnknown() {
-    #expect(throws: ProjectPackage.ReadError.madeByNewerVersion(4)) {
-        try ProjectPackage(fileWrapper: wrapper(json: #"{"formatVersion":4,"project":{"kind":"hologram"}}"#))
+    #expect(throws: ProjectPackage.ReadError.madeByNewerVersion(ProjectPackage.formatVersion + 1)) {
+        try ProjectPackage(fileWrapper: wrapper(json: "{\"formatVersion\":\(ProjectPackage.formatVersion + 1),\"project\":{\"kind\":\"hologram\"}}"))
     }
 }
 

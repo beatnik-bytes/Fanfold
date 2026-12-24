@@ -61,7 +61,7 @@ private struct Reader {
     var notes: [String] {
         var notes: [String] = []
         if !headlines.isEmpty {
-            notes.append("Headlines are plain text now, not curved or stretched: " + headlines.map { "“\($0)”" }.joined(separator: ", ") + ".")
+            notes.append("Headlines whose shape Fanfold doesn’t have are straight: " + headlines.map { "“\($0)”" }.joined(separator: ", ") + ".")
         }
         if !missingFonts.isEmpty {
             notes.append("Not on this Mac, so Helvetica is used instead: " + missingFonts.sorted().joined(separator: ", ") + ".")
@@ -232,19 +232,18 @@ private struct Reader {
         return context.makeImage()
     }
 
-    /// The old app stretched a headline to fill its frame, often along a curve. Ours is as large as fits.
+    /// The shapes these projects use, by the old app's numbers.
+    private static let headlineShapes: [Int: Headline.Shape] = [1: .straight, 64: .arch, 71: .wave]
+
     private mutating func readHeadline(_ data: Bytes, _ place: PrintShopPlace) throws {
         let start = 4 + (try data.long(0))
         let text = try data.string(start + 216, try data.long(start + 212))
         guard !text.isEmpty else { return }
-        headlines.append(text)
-        var style = TextStyle(family: family(try data.string(4, start - 4)), size: 100, bold: try data.short(start + 2) & 1 != 0,
+        let style = TextStyle(family: family(try data.string(4, start - 4)), bold: try data.short(start + 2) & 1 != 0,
                               color: try data.color(start + 68), alignment: .center)
-        let natural = TextLayout.size(text, style, width: .greatestFiniteMagnitude)
-        let room = PageRenderer.textArea(of: place.frame)
-        guard natural.width > 0, natural.height > 0 else { return }
-        style.size = max(floor(min(room.width / (natural.width + 2), room.height / natural.height) * 1000) / 10, 1)
-        add(place, .text(TextBox(text: text, style: style, vertical: .middle)))
+        let shape = Self.headlineShapes[try data.short(start + 40)]
+        if shape == nil { headlines.append(text) }
+        add(place, .headline(Headline(text: text, style: style, shape: shape ?? .straight)))
     }
 
     // MARK: Calendars

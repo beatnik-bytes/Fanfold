@@ -10,6 +10,10 @@ final class EditorState {
     /// The day chosen in the selected calendar.
     var day: String?
     var editing: TextTarget?
+    /// The part of a card on the page.
+    private(set) var panel = Panel.front
+    /// Whether the printed sheets are shown in place of the page.
+    private(set) var showsSheets = false
     /// Whether the art library is beside the page.
     var showsArt = false
     /// Screen size against paper size; nil fits the page in the window.
@@ -21,6 +25,13 @@ final class EditorState {
         selection = id
         self.day = day
     }
+
+    /// Goes to a part of a card, or with nil to its printed sheets.
+    func show(_ new: Panel?) {
+        if new != panel || showsSheets { select(nil) }
+        showsSheets = new == nil
+        if let new { panel = new }
+    }
 }
 
 /// The things a window's menus, toolbar and inspector do to its project.
@@ -30,21 +41,39 @@ struct Editor {
     let state: EditorState
     let title: String
 
+    /// Where new things go; that part is then shown.
+    private var panel: Panel {
+        state.show(state.panel)
+        return state.panel
+    }
+
     var selected: PageObject? { state.selection.flatMap { package.wrappedValue[$0] } }
 
+    /// Only cards have more than a front.
+    func show(_ panel: Panel?) {
+        guard package.wrappedValue.project.kind == .card else { return NSSound.beep() }
+        state.show(panel)
+    }
+
     func addText() {
-        let id = package.wrappedValue.addText()
+        let id = package.wrappedValue.addText(on: panel)
+        state.select(id)
+        state.editing = .box(id)
+    }
+
+    func addHeadline() {
+        let id = package.wrappedValue.addHeadline(on: panel)
         state.select(id)
         state.editing = .box(id)
     }
 
     func addPicture() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.image, .pdf]
-        panel.message = "Choose a picture to put on the page"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let choice = NSOpenPanel()
+        choice.allowedContentTypes = [.image, .pdf]
+        choice.message = "Choose a picture to put on the page"
+        guard choice.runModal() == .OK, let url = choice.url else { return }
         do {
-            guard let id = package.wrappedValue.addPicture(try Data(contentsOf: url), type: url.pathExtension) else {
+            guard let id = package.wrappedValue.addPicture(try Data(contentsOf: url), type: url.pathExtension, on: panel) else {
                 throw CocoaError(.fileReadCorruptFile, userInfo: [NSURLErrorKey: url])
             }
             state.select(id)
@@ -56,7 +85,7 @@ struct Editor {
     func addArt(_ item: ArtItem) {
         do {
             guard let art = try ArtStore.shared.library?.picture(item) else { return }
-            guard let id = package.wrappedValue.addPicture(art.data, type: art.type) else { throw CocoaError(.fileReadCorruptFile) }
+            guard let id = package.wrappedValue.addPicture(art.data, type: art.type, on: panel) else { throw CocoaError(.fileReadCorruptFile) }
             state.select(id)
         } catch {
             NSAlert(error: error).runModal()
@@ -65,6 +94,7 @@ struct Editor {
 
     func addCalendar() {
         let now = Calendar(identifier: .gregorian).dateComponents([.year, .month], from: .now)
+        state.show(.front)
         package.wrappedValue.project.addCalendar(MonthCalendar(year: now.year ?? 2026, month: now.month ?? 1,
                                                                firstWeekday: Calendar.current.firstWeekday))
         state.select(package.wrappedValue.project.objects.first?.id)
@@ -72,7 +102,7 @@ struct Editor {
 
     func duplicate() {
         guard let id = state.selection, let clipping = package.wrappedValue.clipping(of: id) else { return }
-        state.select(package.wrappedValue.paste(clipping))
+        state.select(package.wrappedValue.paste(clipping, on: panel))
     }
 
     func arrange(_ arrangement: Arrangement) {
@@ -128,6 +158,11 @@ struct EditorCommands: Commands {
         CommandGroup(before: .toolbar) {
             EditorItem("Show or Hide Art") { $0.state.showsArt.toggle() }.keyboardShortcut("a", modifiers: [.command, .shift])
             Divider()
+            EditorItem("Front") { $0.show(.front) }.keyboardShortcut("1", modifiers: [.command, .option])
+            EditorItem("Inside") { $0.show(.inside) }.keyboardShortcut("2", modifiers: [.command, .option])
+            EditorItem("Back") { $0.show(.back) }.keyboardShortcut("3", modifiers: [.command, .option])
+            EditorItem("Printed Sheet") { $0.show(nil) }.keyboardShortcut("4", modifiers: [.command, .option])
+            Divider()
             EditorItem("Zoom In") { $0.zoom(by: 1.25) }.keyboardShortcut("+")
             EditorItem("Zoom Out") { $0.zoom(by: 0.8) }.keyboardShortcut("-")
             EditorItem("Fit Page in Window") { $0.state.zoom = nil }.keyboardShortcut("0")
@@ -136,6 +171,7 @@ struct EditorCommands: Commands {
         }
         CommandMenu("Insert") {
             EditorItem("Text Box") { $0.addText() }.keyboardShortcut("t", modifiers: [.command, .option])
+            EditorItem("Headline") { $0.addHeadline() }.keyboardShortcut("h", modifiers: [.command, .option, .shift])
             EditorItem("Picture…") { $0.addPicture() }.keyboardShortcut("i", modifiers: [.command, .option])
             EditorItem("Art…") { $0.state.showsArt = true }
             EditorItem("Month Calendar") { $0.addCalendar() }

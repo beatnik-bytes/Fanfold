@@ -26,26 +26,31 @@ public struct Project: Codable, Equatable, Sendable {
 
     public var kind: Kind
     public var paper: Paper
+    /// Of the page or the card, not always of the sheet it is printed on.
     public var orientation: Orientation
-    /// Back to front.
+    /// Only cards have one.
+    public var fold: Fold?
+    /// Back to front, those of all panels together.
     public var objects: [PageObject]
 
     /// Half an inch: more than laser and inkjet printers leave blank.
     public static let margin: CGFloat = 36
 
-    public init(kind: Kind = .sign, paper: Paper = .letter, orientation: Orientation = .tall, objects: [PageObject] = []) {
+    public init(kind: Kind = .sign, paper: Paper = .letter, orientation: Orientation = .tall, fold: Fold? = nil, objects: [PageObject] = []) {
         self.kind = kind
         self.paper = paper
         self.orientation = orientation
+        self.fold = fold ?? (kind == .card ? .quarter : nil)
         self.objects = objects
     }
 
-    /// Version 1 had no objects.
+    /// Version 1 had no objects, and versions before 4 no fold.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         kind = try container.decode(Kind.self, forKey: .kind)
         paper = try container.decode(Paper.self, forKey: .paper)
         orientation = try container.decode(Orientation.self, forKey: .orientation)
+        fold = try container.decodeIfPresent(Fold.self, forKey: .fold) ?? (kind == .card ? .quarter : nil)
         objects = try container.decodeIfPresent([PageObject].self, forKey: .objects) ?? []
     }
 
@@ -57,7 +62,7 @@ public struct Project: Codable, Equatable, Sendable {
     }
 
     public mutating func addCalendar(_ calendar: MonthCalendar) {
-        let frame = CGRect(origin: .zero, size: sheetSize).insetBy(dx: Self.margin, dy: Self.margin)
+        let frame = CGRect(origin: .zero, size: size(of: .front)).insetBy(dx: Self.margin, dy: Self.margin)
         // Behind what is there already, which it would otherwise cover.
         objects.insert(PageObject(frame: frame, content: .calendar(calendar)), at: 0)
     }
@@ -68,14 +73,15 @@ public struct Project: Codable, Equatable, Sendable {
 
     /// Changes the sheet and keeps the layout: calendars stretch with the page, other objects keep their size and shape
     /// (smaller only if they would not fit) and their place on it.
-    public mutating func setSheet(paper: Paper, orientation: Orientation) {
-        let old = sheetSize
-        self.paper = paper
-        self.orientation = orientation
-        let new = sheetSize
-        guard new != old else { return }
-        let (x, y) = (new.width / old.width, new.height / old.height)
+    public mutating func setSheet(paper: Paper? = nil, orientation: Orientation? = nil, fold: Fold? = nil) {
+        let before = self
+        self.paper = paper ?? self.paper
+        self.orientation = orientation ?? self.orientation
+        if kind == .card { self.fold = fold ?? self.fold }
         for index in objects.indices {
+            let old = before.size(of: objects[index].panel), new = size(of: objects[index].panel)
+            guard new != old else { continue }
+            let (x, y) = (new.width / old.width, new.height / old.height)
             let frame = objects[index].frame
             if case .calendar = objects[index].content {
                 objects[index].frame = CGRect(x: frame.minX * x, y: frame.minY * y, width: frame.width * x, height: frame.height * y)
@@ -85,11 +91,5 @@ public struct Project: Codable, Equatable, Sendable {
                                               size: CGSize(width: frame.width * scale, height: frame.height * scale))
             }
         }
-    }
-
-    /// One sheet as it lies in front of you, in points.
-    public var sheetSize: CGSize {
-        let tall = paper.size
-        return orientation == .tall ? tall : CGSize(width: tall.height, height: tall.width)
     }
 }

@@ -230,17 +230,19 @@ private func picture(width: Int, height: Int, _ type: NSBitmapImageRep.FileType,
     #expect(isGreen(475, 125) && !isGreen(425, 125) && !isGreen(475, 175) && !isGreen(425, 175))
 }
 
-@Test func headlinesFillTheirPlace() throws {
+@Test(arguments: [(1, Headline.Shape.straight), (64, .arch), (71, .wave), (9, nil)])
+func headlinesKeepTheirPlaceAndShape(_ number: Int, _ shape: Headline.Shape?) throws {
     var data = Old.long(14) + Old.padded("Lucida Grande", 14) + Data(count: 212) + Old.long(13) + Old.padded("December 2006", 22)
     data[18 + 2] = 1
+    data[18 + 40] = UInt8(number)
     data.replaceSubrange((18 + 68)..<(18 + 74), with: [0xff, 0xff, 0, 0, 0x0e, 0x0e])
     let frame = CGRect(x: 100, y: 10, width: 400, height: 80)
     let old = try imported(Old.file([Old.object("Headline", frame, [Old(name: "Head", data: data)])]))
-    guard case .text(let box) = old.package.project.objects.first?.content else { throw CancellationError() }
-    #expect(box.text == "December 2006" && box.style.bold && box.style.color == RGBA(red: 255, green: 0, blue: 14))
-    let size = TextLayout.size(box.styled, width: 392)
-    #expect(size.height <= 72 && size.width <= 392 && (size.height > 60 || size.width > 370))
-    #expect(old.notes.contains { $0.contains("December 2006") })
+    guard let object = old.package.project.objects.first, case .headline(let headline) = object.content else { throw CancellationError() }
+    #expect(object.frame.size == frame.size)
+    #expect(headline.text == "December 2006" && headline.style.bold && headline.style.color == RGBA(red: 255, green: 0, blue: 14))
+    #expect(headline.shape == shape ?? .straight)
+    #expect(old.notes.contains { $0.contains("December 2006") } == (shape == nil))
 }
 
 @Test func bannersAreShrunkToTheSheet() throws {

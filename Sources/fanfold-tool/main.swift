@@ -4,11 +4,12 @@ import UniformTypeIdentifiers
 
 let usage = """
     usage: fanfold-tool info FILE.fanfold
-           fanfold-tool render FILE.fanfold OUT.pdf|OUT.png
+           fanfold-tool render FILE.fanfold OUT.pdf|OUT.png [front|inside|back]     (the sheets, or the first sheet, or a panel)
            fanfold-tool import OLD.psf OUT.fanfold
            fanfold-tool art FOLDER [SEARCH OUT.png]     (counts the art in a folder; draws the first 100 found)
            fanfold-tool copy-art OLD-APP ART-CD     (into Fanfold's own folder, for its art library)
            fanfold-tool new-calendar YEAR MONTH OUT.fanfold
+           fanfold-tool new-card quarter|half tall|wide GREETING OUT.fanfold
 
     """
 
@@ -36,10 +37,11 @@ do {
         let package = try open(arguments[1])
         let project = package.project
         print("\(project.kind), \(project.paper), \(project.orientation), \(project.objects.count) objects, \(package.media.count) media")
-    case ("render", 3):
+    case ("render", 3), ("render", 4):
         let renderer = PageRenderer(try open(arguments[1]))
         let out = URL(filePath: arguments[2])
-        if out.pathExtension == "png", let image = renderer.image(scale: 2) {
+        let panel = arguments.count == 4 ? Panel(rawValue: arguments[3]) : nil
+        if out.pathExtension == "png", let image = panel.map({ renderer.image($0, scale: 2) }) ?? renderer.sheetImage(0, scale: 2) {
             try NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: out)
         } else {
             try renderer.pdf().write(to: out)
@@ -68,6 +70,11 @@ do {
         else { fallthrough }
         try ProjectPackage(project: .calendar(year: year, month: month)).fileWrapper()
             .write(to: URL(filePath: arguments[3]), originalContentsURL: nil)
+    case ("new-card", 5):
+        guard let fold = Fold(rawValue: arguments[1]), let orientation = Project.Orientation(rawValue: arguments[2]),
+              let greeting = Greeting(rawValue: arguments[3]) else { fallthrough }
+        try ProjectPackage(project: .card(fold, orientation: orientation, greeting: greeting)).fileWrapper()
+            .write(to: URL(filePath: arguments[4]), originalContentsURL: nil)
     default:
         FileHandle.standardError.write(Data(usage.utf8))
         exit(2)

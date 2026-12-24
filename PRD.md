@@ -1,6 +1,6 @@
 # Fanfold: design
 
-**Status:** agreed to start, 2026-12-22; M0 to M3 are done. The user chose "Fanfold" as the name for now
+**Status:** agreed to start, 2026-12-22; M0 to M4 are done. The user chose "Fanfold" as the name for now
 (2026-12-23). It was checked with light web searches only, not as a trademark.
 
 ## 1. What it is
@@ -30,6 +30,11 @@ one-panel project). It opens the old Print Shop 2 projects in `TWPM/` and uses t
 | Banner | horizontal or vertical, any length | length follows the text; prints as tiled sheets with overlap and trim marks, or continuous fanfold |
 | Sign | tall or wide | none |
 
+**How cards fold** (`Imposition.swift`; a test folds a sheet in steps and reads each panel). Seen from the printed side, the front is always the
+sheet's bottom right corner, upright. Quarter-fold, one side: a tall card has the back at its left and the inside above, upside down; a wide one
+has the back above, upside down, and the inside at the left, upside down. Half-fold, two sides turned on the short edge: tall, back left and front
+right; wide, back above, upside down, and front below. The inside is one page across the fold.
+
 Paper: US Letter first, then Legal, A4 and Tabloid.
 
 Objects: text box, headline (text shaped along a curve or wave, with outline, shadow, gradient), art, photo, shape, line,
@@ -47,7 +52,7 @@ Sources/FanfoldApp/   (app)      windows, canvas, inspectors
 Sources/FanfoldKit/   (library)  no UI, so all of it is testable
   Model               document, panels, objects, undo-friendly value types
   Render              draws a panel into a CGContext: the ONLY drawing code (screen, thumbnail, PDF, printer)
-  Impose              panels to sheets: folds, tiles, overlap, trim marks
+  Imposition          panels to sheets: folds, tiles, overlap, trim marks
   CalendarGrid        dates to cells
   LegacyImport        .psf reader, collection reader, clip-art decoder
   ArtLibrary          index and search
@@ -76,7 +81,9 @@ Checked against the files here with the scripts in `research/`. "Known" was test
   (reversed), then paragraphs with 4 bytes a character; `paln` 0 is centered, absent is left.
 - Calendar: `Calb` has the month at 0x1bb, the year at 0x1bd, line width at 0x27, twelve font uses at 0x26b. `CeLL`: a square (0 to 41) with
   RTF text; squares before the 1st and after the last day can have text too, and one can hold a picture.
-- Headline (`Head`): font, bold, color and text are read; its shape and stretching are not yet used (M4). Clip art: see below.
+- Headline (`Head`): font, bold, color, text, and at 40 after the font its shape: 1 straight, 64 arch, 71 wave are the ones used, with their
+  measures taken from the October 2008 PDF. The ink fills the frame. The old app's 43 horizontal shapes are the PICT 14102 of
+  `HeadlineResource.rsrc`; which numbers the others have is unknown. September's headlines look heavier in their previews, probably an outline.
 
 **The original app.** Known: its installer payload unpacks completely (1,976 files, 736 MB, into `research/original/app`).
 
@@ -145,7 +152,7 @@ Each ends with something to try, and tests that fail without the work.
 | M1 (done) | Editor, text, images, **month calendar**, printing | a new October calendar can be made and printed |
 | M2 (done) | **`.psf` import** without vector art | all 45 open; October 2008 matches its PDF in text, dates, layout |
 | M3 (done) | Clip-art decoder, art library with search | the pumpkin and harvest corn match the PDF; library searchable |
-| M4 | **Greeting cards**, headline shapes | a quarter-fold card prints and folds correctly |
+| M4 (done, not yet on paper) | **Greeting cards**, headline shapes | a quarter-fold card prints and folds correctly |
 | M5 | **Banners**, tiled | a banner tapes together with aligned seams |
 | M6 | **Dot matrix**, retro mode | the ESC/P bytes draw back to the right image; on paper only if a printer turns up |
 | M7 | Borders, backgrounds, QuickStart designs, other calendar kinds | as far as the formats allow |

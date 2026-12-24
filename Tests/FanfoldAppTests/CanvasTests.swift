@@ -85,6 +85,64 @@ final class CanvasTests: XCTestCase {
         XCTAssertEqual(bench.saved.media.keys.first?.hasSuffix(".jpg"), true)
     }
 
+    func testPartsOfACard() throws {
+        let bench = Bench(ProjectPackage(project: .card(.quarter, greeting: .birthday)))
+        let front = try XCTUnwrap(bench.saved.objects(on: .front).first), inside = try XCTUnwrap(bench.saved.objects(on: .inside).first)
+        XCTAssertEqual(bench.canvas.frame.width, 306 + 2 * CanvasView.desk)
+        try bench.click(front.frame.center)
+        XCTAssertEqual(bench.state.selection, front.id)
+        bench.state.show(.inside)
+        bench.canvas.update()
+        XCTAssertNil(bench.state.selection)
+        XCTAssertEqual(bench.canvas.frame.width, 612 + 2 * CanvasView.desk)
+        // The front is not there to click, also where it would be.
+        try bench.click(front.frame.center)
+        XCTAssertNil(bench.state.selection)
+        try bench.click(inside.frame.center)
+        XCTAssertEqual(bench.state.selection, inside.id)
+        // What is dropped stays on this part, and a drag snaps to the middle of the half.
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.setString("Love, Grandma", forType: .string)
+        XCTAssertTrue(bench.canvas.insert(from: pasteboard, at: CGPoint(x: 150, y: 80)))
+        let added = try XCTUnwrap(bench.saved.objects(on: .inside).last)
+        XCTAssertEqual(bench.saved.objects(on: .inside).count, 2)
+        try bench.drag(from: added.frame.center, to: CGPoint(x: 155, y: 120))
+        XCTAssertEqual(try XCTUnwrap(bench.saved[added.id]).frame.midX, 153)
+        try bench.key("\t", code: 48)
+        XCTAssertEqual(bench.state.selection, inside.id)
+    }
+
+    func testTypingAHeadline() throws {
+        var package = ProjectPackage()
+        let id = package.addHeadline(Headline(text: "Sale", shape: .arch))
+        let bench = Bench(package)
+        let middle = try XCTUnwrap(package[id]).frame.center
+        try bench.click(middle, clicks: 2)
+        let view = try XCTUnwrap(bench.canvas.textView)
+        view.insertText("Bake Sale\nToday", replacementRange: NSRange(location: 0, length: 4))
+        try bench.click(CGPoint(x: 5, y: 700))
+        XCTAssertNil(bench.canvas.textView)
+        guard case .headline(let headline) = bench.saved[id]?.content else { return XCTFail("no headline") }
+        XCTAssertEqual(headline.text, "Bake Sale\nToday")
+        XCTAssertEqual(headline.shape, .arch)
+        // More words than there were get smaller at once, not only when saved.
+        try bench.click(middle, clicks: 2)
+        let again = try XCTUnwrap(bench.canvas.textView)
+        again.insertText("Bake Sale on Saturday Morning", replacementRange: NSRange(location: 0, length: 15))
+        let layout = try XCTUnwrap(again.layoutManager), container = try XCTUnwrap(again.textContainer)
+        layout.ensureLayout(for: container)
+        let used = layout.usedRect(for: container)
+        XCTAssertLessThanOrEqual(used.height + again.textContainerInset.height, again.frame.height + 1)
+        XCTAssertLessThan(used.height, try XCTUnwrap(again.font).pointSize * 2)
+        try bench.click(CGPoint(x: 5, y: 700))
+        // Emptied, it goes away.
+        try bench.click(middle, clicks: 2)
+        bench.canvas.textView?.insertText("", replacementRange: NSRange(location: 0, length: 29))
+        try bench.click(CGPoint(x: 5, y: 700))
+        XCTAssertNil(bench.saved[id])
+    }
+
     func testTypingInMixedTextKeepsItsLooks() throws {
         let (plain, loud) = (TextStyle(size: 12), TextStyle(size: 18, bold: true, color: .red))
         let box = TextBox(StyledText(pieces: [("Letter C\n", plain), ("Pictures", loud)]))

@@ -20,10 +20,10 @@ plutil -replace CFBundleIdentifier -string com.beatnik-bytes.Fanfold.drive "$OUT
 codesign --force -s - "$OUT/Drive.app" 2>/dev/null
 "$BIN/fanfold-tool" new-calendar 2026 10 "$OUT/work.fanfold"
 # Through open, so that it becomes the active app: menu keys don't work otherwise. -W waits for it to quit.
-open -n -W --env DRIVE_OUT="$OUT" --env FANFOLD_TRACE=all --stdout "$OUT/drive.log" --stderr "$OUT/drive.log" \
+open -n -W --env DRIVE_OUT="$OUT" --env FANFOLD_TRACE=all --env DRIVE_ONLY="${DRIVE_ONLY:-}" --stdout "$OUT/drive.log" --stderr "$OUT/drive.log" \
   "$OUT/Drive.app" --args -ApplePersistenceIgnoreState YES &
 OPENER=$!
-for _ in $(seq 65); do sleep 1; kill -0 $OPENER 2>/dev/null || break; done
+for _ in $(seq 90); do sleep 1; kill -0 $OPENER 2>/dev/null || break; done
 if kill -0 $OPENER 2>/dev/null; then pkill -f "$OUT/Drive.app/Contents/MacOS/FanfoldApp"; echo "stopped: took too long"; fi
 grep -E '^(ok|FAIL|note)' "$OUT/drive.log" || cat "$OUT/drive.log"
 "$BIN/fanfold-tool" info "$OUT/work.fanfold"

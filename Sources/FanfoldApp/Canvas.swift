@@ -7,6 +7,7 @@ struct Canvas: NSViewRepresentable {
     @Binding var package: ProjectPackage
     let editor: Editor
     let state: EditorState
+    let panel: Panel
     let selection: UUID?
     let day: String?
     let editing: TextTarget?
@@ -120,7 +121,9 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
 
-    private var page: CGSize { package.project.sheetSize }
+    private var page: CGSize { package.project.size(of: panel) }
+    /// A card's front, if the project was a card and undo made it something else.
+    private var panel: Panel { package.project.panels.contains(state.panel) ? state.panel : .front }
     private var selected: PageObject? { state.selection.flatMap { package[$0] } }
     private var points: CGFloat { 1 / max(enclosingScrollView?.magnification ?? 1, 0.01) }
 
@@ -175,11 +178,24 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
         let renderer = PageRenderer(shown)
         context.saveGState()
         context.clip(to: sheet)
-        renderer.draw(in: context, hidden: textTarget)
+        renderer.draw(panel, in: context, hidden: textTarget)
         context.restoreGState()
-        for (target, frame) in renderer.overflows() where target != textTarget { drawOverflowMark(in: frame, context) }
+        if panel == .inside { drawFold(context) }
+        for (target, frame) in renderer.overflows(on: panel) where target != textTarget { drawOverflowMark(in: frame, context) }
         if let object = draft ?? selected { drawSelection(of: object, context) }
         drawGuides(context)
+    }
+
+    /// Where the inside of a card is folded; not printed.
+    private func drawFold(_ context: CGContext) {
+        context.saveGState()
+        context.setStrokeColor(CGColor(gray: 0.6, alpha: 1))
+        context.setLineWidth(points)
+        context.setLineDash(phase: 0, lengths: [6 * points, 4 * points])
+        let isTall = package.project.orientation == .tall
+        context.strokeLineSegments(between: isTall ? [CGPoint(x: page.width / 2, y: 0), CGPoint(x: page.width / 2, y: page.height)]
+            : [CGPoint(x: 0, y: page.height / 2), CGPoint(x: page.width, y: page.height / 2)])
+        context.restoreGState()
     }
 
     /// A red corner: some of this text will be missing on paper.
@@ -246,7 +262,7 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
             drag = .resize(handle, object)
             return
         }
-        guard let object = package.object(at: point) else {
+        guard let object = package.object(at: point, on: panel) else {
             state.select(nil)
             needsDisplay = true
             return
@@ -272,8 +288,8 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
             moved.frame = object.frame.offsetBy(dx: offset.x, dy: offset.y)
             guides = nil
             if !event.modifierFlags.contains(.command), object.rotation == 0 {
-                let others = package.project.objects.filter { $0.id != object.id && $0.rotation == 0 }.map(\.frame)
-                let snapped = Snapping(page: page, margin: Project.margin, others: others).snap(moved.frame, within: 5 * points)
+                let others = package.objects(on: panel).filter { $0.id != object.id && $0.rotation == 0 }.map(\.frame)
+                let snapped = Snapping(page: page, margin: package.project.margin, others: others + halves).snap(moved.frame, within: 5 * points)
                 moved.frame = snapped.frame
                 guides = snapped
             }
@@ -344,8 +360,16 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
         }
     }
 
+    /// The halves of a card's inside, to center things in.
+    private var halves: [CGRect] {
+        guard panel == .inside else { return [] }
+        let sheet = CGRect(origin: .zero, size: page), isTall = package.project.orientation == .tall
+        let (a, b) = sheet.divided(atDistance: (isTall ? page.width : page.height) / 2, from: isTall ? .minXEdge : .minYEdge)
+        return [a, b]
+    }
+
     private func selectNext(_ step: Int) {
-        let ids = package.project.objects.map(\.id)
+        let ids = package.objects(on: panel).map(\.id)
         guard !ids.isEmpty else { return }
         let index = state.selection.flatMap(ids.firstIndex(of:)).map { ($0 + step + ids.count) % ids.count }
         state.select(ids[index ?? (step > 0 ? 0 : ids.count - 1)])
@@ -376,7 +400,7 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
         else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setData(data, forType: Self.objectType)
-        if case .text(let box) = object.content { NSPasteboard.general.setString(box.text, forType: .string) }
+        if let text = package.text(of: .box(object.id)) { NSPasteboard.general.setString(text, forType: .string) }
     }
 
     @objc func cut(_ sender: Any?) {
@@ -392,22 +416,23 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
     @discardableResult
     func insert(from pasteboard: NSPasteboard, at point: CGPoint?) -> Bool {
         var added: UUID?
+        let panel = panel
         let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
         if let data = pasteboard.data(forType: Self.objectType), let clipping = try? JSONDecoder().decode(Clipping.self, from: data) {
-            change("paste object") { added = $0.paste(clipping) }
+            change("paste object") { added = $0.paste(clipping, on: panel) }
         } else if !urls.isEmpty {
             change("add files") { package in
                 for url in urls {
                     guard let data = try? Data(contentsOf: url) else { continue }
-                    added = package.addPicture(data, type: url.pathExtension, at: point) ?? added
+                    added = package.addPicture(data, type: url.pathExtension, at: point, on: panel) ?? added
                 }
             }
         } else if let type = pasteboard.availableType(from: [.pdf, Self.jpeg, .png, .tiff]), let data = pasteboard.data(forType: type) {
             let name = [.pdf: "pdf", Self.jpeg: "jpg", .png: "png"][type] ?? "tiff"
-            change("add picture") { added = $0.addPicture(data, type: name, at: point) }
+            change("add picture") { added = $0.addPicture(data, type: name, at: point, on: panel) }
         } else if let text = pasteboard.string(forType: .string), !text.isEmpty {
             change("paste text") { package in
-                let id = package.addText(at: point)
+                let id = package.addText(at: point, on: panel)
                 package.setText(text, of: .box(id))
                 package.growToFit(id)
                 added = id
@@ -430,7 +455,7 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
     private func editSelection() {
         guard let object = selected else { return }
         switch object.content {
-        case .text: state.editing = .box(object.id)
+        case .text, .headline: state.editing = .box(object.id)
         case .calendar: state.editing = state.day.map { .day(object.id, $0) }
         case .picture: return
         }
@@ -496,6 +521,15 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
             view.maxSize = NSSize(width: day.note.width, height: page.height)
             view.frame = day.note
             view.sizeToFit()
+        case .headline(var headline):
+            // Typed straight and plain on paler paper; its shape is back when typing ends.
+            headline.text = view.string
+            let height = TextLayout.size(headline.typing(in: object.frame.size), width: object.frame.width).height
+            view.drawsBackground = true
+            view.backgroundColor = NSColor(white: 1, alpha: 0.9)
+            view.isVerticallyResizable = false
+            view.frame = object.frame
+            view.textContainerInset = NSSize(width: 0, height: max(0, (object.frame.height - height) / 2))
         case .picture: return
         }
         if object.rotation != 0 { view.frameCenterRotation = object.rotation }
@@ -503,8 +537,14 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
 
     /// Gives what is typed the look it will have on the page, which can differ from part to part.
     private func applyStyles() {
-        guard let view = textView, let storage = view.textStorage, !view.hasMarkedText(), let styled = typed?.edited(to: view.string)
+        guard let view = textView, let storage = view.textStorage, !view.hasMarkedText(), var styled = typed?.edited(to: view.string)
         else { return }
+        if let target = textTarget, let object = package[target.object], case .headline(var headline) = object.content {
+            // As large as fits with every letter typed.
+            headline.text = view.string
+            styled = headline.typing(in: object.frame.size)
+            view.typingAttributes = TextLayout.attributes(styled.style)
+        }
         typed = styled
         TextLayout.attributed(styled).enumerateAttributes(in: NSRange(location: 0, length: storage.length)) { attributes, range, _ in
             storage.setAttributes(attributes, range: range)
@@ -526,8 +566,9 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
 
     /// Text in the middle or at the bottom of its box moves as lines are added.
     private func placeWhileTyping() {
-        guard let view = textView, let target = textTarget, let object = package[target.object], case .text(let box) = object.content
-        else { return }
+        guard let view = textView, let target = textTarget, let object = package[target.object] else { return }
+        if case .headline = object.content, !view.hasMarkedText() { return placeTextView() }
+        guard case .text(let box) = object.content else { return }
         let area = PageRenderer.textArea(of: object.frame)
         let height = height(of: view.string, box, width: area.width)
         view.textContainerInset = NSSize(width: 0, height: TextLayout.top(of: height, in: area, box.vertical) - area.minY)
@@ -553,6 +594,10 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
         state.editing = nil
         update()
         // An empty box with no color would stay behind unseen.
+        if case .box(let id) = target, case .headline(let headline) = package[id]?.content, headline.text.allSatisfy(\.isWhitespace) {
+            state.select(nil)
+            change("remove empty headline") { $0[id] = nil }
+        }
         if case .box(let id) = target, case .text(let box) = package[id]?.content, box.text.isEmpty, box.fill == nil, box.border == nil {
             state.select(nil)
             change("remove empty box") { $0[id] = nil }
@@ -590,16 +635,17 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
 
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityRole() -> NSAccessibility.Role? { .layoutArea }
-    override func accessibilityLabel() -> String? { "Page" }
+    override func accessibilityLabel() -> String? { package.project.kind == .card ? panel.rawValue.capitalized : "Page" }
 
     override func accessibilityChildren() -> [Any]? {
         func element(_ role: NSAccessibility.Role, _ frame: CGRect, _ label: String, in parent: Any) -> NSAccessibilityElement? {
             let onScreen = window?.convertToScreen(convert(frame, to: nil)) ?? .zero
             return NSAccessibilityElement.element(withRole: role, frame: onScreen, label: label, parent: parent) as? NSAccessibilityElement
         }
-        let objects = package.project.objects.compactMap { object -> NSAccessibilityElement? in
+        let objects = package.objects(on: panel).compactMap { object -> NSAccessibilityElement? in
             switch object.content {
             case .text(let box): return element(.staticText, object.frame, box.text, in: self)
+            case .headline(let headline): return element(.staticText, object.frame, headline.text, in: self)
             case .picture: return element(.image, object.frame, "Picture", in: self)
             case .calendar(let calendar):
                 let month = element(.group, object.frame, calendar.title(), in: self)

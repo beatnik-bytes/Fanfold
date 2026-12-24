@@ -34,6 +34,24 @@ enum Drive {
         try? bitmap.representation(using: .png, properties: [:])?.write(to: out.appending(path: "\(name).png"))
     }
 
+    /// The inspector by itself: in a picture of a whole new window it is blank.
+    static func inspector(_ window: NSWindow, _ name: String) {
+        func field(_ view: NSView) -> NSTextField? { (view as? NSTextField) ?? view.subviews.lazy.compactMap(field).first }
+        guard let content = window.contentView, let scroll = field(content)?.enclosingScrollView, let view = scroll.documentView,
+              let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return print("note no inspector for \(name)") }
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        try? bitmap.representation(using: .png, properties: [:])?.write(to: out.appending(path: "\(name).png"))
+    }
+
+    /// As it is on the screen, glass included. An app may do this with its own windows; Swift hides the old function, so it is looked up by name.
+    static func photograph(_ window: NSWindow, _ name: String) {
+        typealias Capture = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+        guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage"),
+              let image = unsafeBitCast(symbol, to: Capture.self)(.null, 8, UInt32(window.windowNumber), 1)?.takeRetainedValue()
+        else { return print("note no photograph of \(name)") }
+        try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: out.appending(path: "\(name).png"))
+    }
+
     static func click(_ window: NSWindow, _ point: CGPoint, clicks: Int = 1) {
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
             if let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
@@ -106,6 +124,54 @@ enum Drive {
         check("the old file is untouched", (try? Data(contentsOf: old)) == before)
     }
 
+    static func makeCard() async {
+        NSDocumentController.shared.newDocument(nil)
+        await pause(1.5)
+        guard let window = NSApp.windows.first(where: { $0.attachedSheet != nil }), let sheet = window.attachedSheet else { return check("a card can be begun", false) }
+        click(sheet, CGPoint(x: sheet.frame.width * 0.2, y: sheet.frame.height * 0.5))
+        await pause(1)
+        picture(window.attachedSheet, "card-start")
+        if let sheet = window.attachedSheet, let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: sheet.windowNumber, context: nil, characters: "\r",
+            charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36) { NSApp.postEvent(event, atStart: false) }
+        await pause(1.5)
+        guard let canvas = find(CanvasView.self, in: window.contentView), canvas.package.project.kind == .card else { return check("Make Card makes a card", false) }
+        check("Make Card makes a card", canvas.package.objects(on: .front).count == 1)
+        window.makeKeyAndOrderFront(nil)
+        canvas.state.select(canvas.package.objects(on: .front).first?.id)
+        await pause()
+        picture(window, "card-front")
+        inspector(window, "card-inspector")
+        photograph(window, "screen-front")
+        choose("View", "Inside")
+        await pause()
+        check("View > Inside shows the inside", abs(canvas.frame.width - 612 - 2 * CanvasView.desk) < 1)
+        choose("Insert", "Headline")
+        await pause()
+        canvas.textView?.insertText("Hip Hip Hooray", replacementRange: NSRange(location: 0, length: 0))
+        await pause()
+        picture(window, "card-typing")
+        canvas.stopEditing()
+        await pause()
+        check("Insert > Headline puts one inside", canvas.package.objects(on: .inside).contains { if case .headline(let line) = $0.content { line.text == "Hip Hip Hooray" } else { false } })
+        picture(window, "card-inside")
+        choose("View", "Printed Sheet")
+        await pause(1)
+        check("View > Printed Sheet", canvas.state.showsSheets && canvas.state.selection == nil)
+        picture(window, "card-sheet")
+        NSApp.appearance = NSAppearance(named: .darkAqua)
+        canvas.state.show(.front)
+        canvas.state.showsArt = true
+        await pause(3)
+        canvas.state.select(canvas.package.objects(on: .front).first?.id)
+        await pause()
+        picture(window, "card-dark")
+        photograph(window, "screen-dark")
+        NSApp.appearance = nil
+        for document in NSDocumentController.shared.documents { document.updateChangeCount(.changeCleared); document.close() }
+        await pause()
+    }
+
     /// Needs the art copied before; see fanfold-tool copy-art.
     static func useArt(_ window: NSWindow, _ canvas: CanvasView) async {
         canvas.state.showsArt = true
@@ -139,13 +205,16 @@ enum Drive {
         check("a new document asks what to make", new != nil)
         picture(new?.attachedSheet, "start")
         if let new, let sheet = new.attachedSheet {
-            click(sheet, CGPoint(x: sheet.frame.width * 0.3, y: sheet.frame.height * 0.5))
+            click(sheet, CGPoint(x: sheet.frame.width * 0.5, y: sheet.frame.height * 0.5))
             await pause(1)
             check("choosing Calendar makes one", find(CanvasView.self, in: new.contentView)?.package.project.hasCalendar == true)
             new.attachedSheet.map { new.endSheet($0) }
+            picture(new, "new-calendar")
         }
         for document in NSDocumentController.shared.documents { document.updateChangeCount(.changeCleared); document.close() }
 
+        await makeCard()
+        if ProcessInfo.processInfo.environment["DRIVE_ONLY"] == "card" { return }
         await importOld()
 
         let file = out.appending(path: "work.fanfold")

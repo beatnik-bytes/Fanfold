@@ -2,7 +2,7 @@ import CoreGraphics
 import CryptoKit
 import Foundation
 
-/// A piece of text that can be typed into: a text box, or a day of a calendar.
+/// A piece of text that can be typed into: a text box or headline, or a day of a calendar.
 public enum TextTarget: Hashable, Sendable {
     case box(UUID)
     case day(UUID, String)
@@ -31,12 +31,15 @@ extension ProjectPackage {
         }
     }
 
+    public func objects(on panel: Panel) -> [PageObject] { project.objects.filter { $0.panel == panel } }
+
     /// The frontmost object at a point.
-    public func object(at point: CGPoint) -> PageObject? { project.objects.last { $0.contains(point) } }
+    public func object(at point: CGPoint, on panel: Panel = .front) -> PageObject? { objects(on: panel).last { $0.contains(point) } }
 
     public func text(of target: TextTarget) -> String? {
         switch (target, self[target.object]?.content) {
         case (.box, .text(let box)): box.text
+        case (.box, .headline(let headline)): headline.text
         case (.day(_, let key), .calendar(let calendar)): calendar[day: key].text
         default: nil
         }
@@ -45,6 +48,7 @@ extension ProjectPackage {
     public func style(of target: TextTarget) -> TextStyle? {
         switch (target, self[target.object]?.content) {
         case (.box, .text(let box)): box.style
+        case (.box, .headline): styled(target)?.style
         case (.day(_, let key), .calendar(let calendar)): calendar[day: key].style ?? calendar.noteStyle
         default: nil
         }
@@ -52,6 +56,7 @@ extension ProjectPackage {
 
     public func styled(_ target: TextTarget) -> StyledText? {
         switch (target, self[target.object]?.content) {
+        case (.box(let id), .headline(let headline)): headline.typing(in: self[id]?.frame.size ?? .zero)
         case (.box, .text(let box)): box.styled
         case (.day(_, let key), .calendar(let calendar)): calendar.styled(day: key)
         default: nil
@@ -69,6 +74,9 @@ extension ProjectPackage {
         case (.box(let id), .text(var box)):
             box.write(styled)
             self[id]?.content = .text(box)
+        case (.box(let id), .headline(var headline)):
+            headline.text = styled.text
+            self[id]?.content = .headline(headline)
         case (.day(let id, let key), .calendar(var calendar)):
             calendar[day: key].write(styled)
             self[id]?.content = .calendar(calendar)
@@ -87,23 +95,31 @@ extension ProjectPackage {
         self[id] = object.resized(.bottom, to: bottom, keepingShape: false)
     }
 
-    public mutating func addText(at center: CGPoint? = nil) -> UUID {
-        let page = project.sheetSize
-        let object = PageObject(frame: CGRect(center: center ?? CGPoint(x: page.width / 2, y: page.height / 2),
-                                              size: CGSize(width: 240, height: 44)),
+    public mutating func addText(at center: CGPoint? = nil, on panel: Panel = .front) -> UUID {
+        let object = PageObject(panel: panel, frame: CGRect(center: center ?? project.middle(of: panel),
+                                                            size: CGSize(width: min(240, project.room(on: panel) * 0.8), height: 44)),
                                 content: .text(TextBox(style: TextStyle(size: 24, alignment: .center), vertical: .middle)))
         project.objects.append(object)
         return object.id
     }
 
-    /// Adds a picture no wider or taller than a third of the page. Nothing happens if the data isn't a picture.
-    public mutating func addPicture(_ data: Data, type: String, at center: CGPoint? = nil) -> UUID? {
+    public mutating func addHeadline(_ headline: Headline = Headline(), at center: CGPoint? = nil, on panel: Panel = .front) -> UUID {
+        let width = project.room(on: panel) * 0.75, middle = project.middle(of: panel)
+        let object = PageObject(panel: panel, frame: CGRect(center: center ?? CGPoint(x: middle.x, y: project.size(of: panel).height / 4),
+                                                            size: CGSize(width: width, height: width * 0.23)),
+                                content: .headline(headline))
+        project.objects.append(object)
+        return object.id
+    }
+
+    /// Adds a picture no wider or taller than a third of the page, or half of a card's. Nothing happens if the data isn't a picture.
+    public mutating func addPicture(_ data: Data, type: String, at center: CGPoint? = nil, on panel: Panel = .front) -> UUID? {
         guard let size = PictureCache.size(of: data) else { return nil }
-        let page = project.sheetSize
-        let scale = min(1, page.width / 3 / size.width, page.height / 3 / size.height)
+        let page = CGSize(width: project.room(on: panel), height: project.size(of: panel).height), part = project.kind == .card ? 0.5 : 1.0 / 3
+        let scale = min(1, page.width * part / size.width, page.height * part / size.height)
         let name = addMedia(data, type: type)
-        let object = PageObject(frame: CGRect(center: center ?? CGPoint(x: page.width / 2, y: page.height / 2),
-                                              size: CGSize(width: size.width * scale, height: size.height * scale)),
+        let object = PageObject(panel: panel, frame: CGRect(center: center ?? project.middle(of: panel),
+                                                            size: CGSize(width: size.width * scale, height: size.height * scale)),
                                 content: .picture(Picture(media: name)))
         project.objects.append(object)
         return object.id
@@ -124,10 +140,16 @@ extension ProjectPackage {
     }
 
     /// Adds a copy a little down and to the right, so it doesn't hide the original.
-    public mutating func paste(_ clipping: Clipping) -> UUID {
+    public mutating func paste(_ clipping: Clipping, on panel: Panel = .front) -> UUID {
         var object = clipping.object
         object.id = UUID()
-        while project.objects.contains(where: { $0.frame.origin == object.frame.origin }) {
+        object.panel = panel
+        // It may come from a bigger page.
+        let page = CGRect(origin: .zero, size: project.size(of: panel))
+        if !page.intersects(object.frame.insetBy(dx: min(12, object.frame.width / 3), dy: min(12, object.frame.height / 3))) {
+            object.frame = CGRect(center: project.middle(of: panel), size: object.frame.size)
+        }
+        while objects(on: panel).contains(where: { $0.frame.origin == object.frame.origin }) {
             object.frame = object.frame.offsetBy(dx: 12, dy: 12)
         }
         media.merge(clipping.media) { mine, _ in mine }
@@ -135,16 +157,20 @@ extension ProjectPackage {
         return object.id
     }
 
+    /// Among the objects of its own panel.
     public mutating func arrange(_ id: UUID, _ arrangement: Arrangement) {
-        guard let index = project.objects.firstIndex(where: { $0.id == id }) else { return }
-        let object = project.objects.remove(at: index)
-        let end = project.objects.count
+        guard let panel = self[id]?.panel else { return }
+        let places = project.objects.indices.filter { project.objects[$0].panel == panel }
+        var objects = objects(on: panel)
+        guard let index = objects.firstIndex(where: { $0.id == id }) else { return }
+        let object = objects.remove(at: index)
         let new = switch arrangement {
-        case .front: end
-        case .forward: min(index + 1, end)
+        case .front: objects.count
+        case .forward: min(index + 1, objects.count)
         case .backward: max(index - 1, 0)
         case .back: 0
         }
-        project.objects.insert(object, at: new)
+        objects.insert(object, at: new)
+        for (place, object) in zip(places, objects) { project.objects[place] = object }
     }
 }

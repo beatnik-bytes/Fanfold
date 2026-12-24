@@ -36,15 +36,30 @@ public struct PageRenderer {
         self.locale = locale
     }
 
-    /// Draws into a context measured in points from the page's top left corner, y downward. `hidden` is text left out because it
+    /// Draws into a context measured in points from the panel's top left corner, y downward. `hidden` is text left out because it
     /// is being typed on top of the page.
-    public func draw(in context: CGContext, hidden: TextTarget? = nil) {
+    public func draw(_ panel: Panel = .front, in context: CGContext, hidden: TextTarget? = nil) {
         NSGraphicsContext.saveGraphicsState()
         defer { NSGraphicsContext.restoreGraphicsState() }
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
         context.setFillColor(.white)
-        context.fill(CGRect(origin: .zero, size: package.project.sheetSize))
-        for object in package.project.objects { draw(object, in: context, hidden: hidden) }
+        context.fill(CGRect(origin: .zero, size: package.project.size(of: panel)))
+        for object in package.objects(on: panel) { draw(object, in: context, hidden: hidden) }
+    }
+
+    /// Draws what is printed on a sheet's side, measured from the sheet's top left corner, y downward.
+    public func drawSheet(_ number: Int, in context: CGContext) {
+        for placement in package.project.sheets[number] {
+            context.saveGState()
+            context.clip(to: placement.frame)
+            context.translateBy(x: placement.frame.minX, y: placement.frame.minY)
+            if placement.isTurned {
+                context.translateBy(x: placement.frame.width, y: placement.frame.height)
+                context.rotate(by: .pi)
+            }
+            draw(placement.panel, in: context)
+            context.restoreGState()
+        }
     }
 
     private func draw(_ object: PageObject, in context: CGContext, hidden: TextTarget?) {
@@ -59,6 +74,7 @@ public struct PageRenderer {
         if object.opacity < 1 { context.beginTransparencyLayer(auxiliaryInfo: nil) }
         switch object.content {
         case .text(let box): draw(box, in: object.frame, context, hidden: hidden == .box(object.id))
+        case .headline(let headline): if hidden != .box(object.id) { headline.draw(in: object.frame, context) }
         case .picture(let picture): draw(picture, in: object.frame, context)
         case .calendar(let calendar):
             var hiddenDay: String?
@@ -170,14 +186,14 @@ public struct PageRenderer {
     }
 
     /// Text that doesn't fit where it is and so will be cut off on paper, with the place to point it out.
-    public func overflows() -> [(target: TextTarget, frame: CGRect)] {
-        package.project.objects.flatMap { object -> [(target: TextTarget, frame: CGRect)] in
+    public func overflows(on panel: Panel = .front) -> [(target: TextTarget, frame: CGRect)] {
+        package.objects(on: panel).flatMap { object -> [(target: TextTarget, frame: CGRect)] in
             switch object.content {
             case .text(let box):
                 let inside = Self.textArea(of: object.frame)
                 let height = TextLayout.size(box.styled, width: inside.width).height
                 return height > object.frame.height ? [(.box(object.id), object.frame)] : []
-            case .picture: return []
+            case .headline, .picture: return []
             case .calendar(let calendar):
                 return CalendarLayout(calendar, in: object.frame).days.compactMap { day in
                     let contents = calendar[day: day.cell.key]
@@ -189,30 +205,40 @@ public struct PageRenderer {
         }
     }
 
+    /// The sheets as they are printed.
     public func pdf() -> Data {
         let data = NSMutableData()
         var box = CGRect(origin: .zero, size: package.project.sheetSize)
         guard let consumer = CGDataConsumer(data: data), let context = CGContext(consumer: consumer, mediaBox: &box, nil)
         else { return Data() }
-        context.beginPDFPage(nil)
-        context.translateBy(x: 0, y: box.height)
-        context.scaleBy(x: 1, y: -1)
-        draw(in: context)
-        context.endPDFPage()
+        for sheet in package.project.sheets.indices {
+            context.beginPDFPage(nil)
+            context.translateBy(x: 0, y: box.height)
+            context.scaleBy(x: 1, y: -1)
+            drawSheet(sheet, in: context)
+            context.endPDFPage()
+        }
         context.closePDF()
         return data as Data
     }
 
     /// `scale` is pixels per point.
-    public func image(scale: Double) -> CGImage? {
-        let size = package.project.sheetSize
+    public func image(_ panel: Panel = .front, scale: Double) -> CGImage? {
+        image(package.project.size(of: panel), scale) { draw(panel, in: $0) }
+    }
+
+    public func sheetImage(_ sheet: Int, scale: Double) -> CGImage? {
+        image(package.project.sheetSize, scale) { drawSheet(sheet, in: $0) }
+    }
+
+    private func image(_ size: CGSize, _ scale: Double, _ draw: (CGContext) -> Void) -> CGImage? {
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(data: nil, width: Int(size.width * scale), height: Int(size.height * scale), bitsPerComponent: 8,
                                       bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
         else { return nil }
         context.translateBy(x: 0, y: size.height * scale)
         context.scaleBy(x: scale, y: -scale)
-        draw(in: context)
+        draw(context)
         return context.makeImage()
     }
 }

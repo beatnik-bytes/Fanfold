@@ -12,6 +12,7 @@ struct Inspector: View {
             if let id = state.selection, let object = package[id] {
                 switch object.content {
                 case .text(let box): TextControls(box: content(id, box) { .text($0) })
+                case .headline(let headline): HeadlineControls(headline: content(id, headline) { .headline($0) })
                 case .calendar(let calendar): CalendarControls(calendar: content(id, calendar) { .calendar($0) }, day: state.day)
                 case .picture: EmptyView()
                 }
@@ -34,15 +35,29 @@ struct Inspector: View {
 private struct PageControls: View {
     @Binding var project: Project
 
+    private func inches(_ points: CGFloat) -> String { Double(points / 72).formatted(.number.precision(.fractionLength(0...2))) }
+
     var body: some View {
-        Section("Page") {
-            Picker("Paper", selection: Binding { project.paper } set: { project.setSheet(paper: $0, orientation: project.orientation) }) {
+        Section(project.kind == .card ? "Card" : "Page") {
+            Picker("Paper", selection: Binding { project.paper } set: { project.setSheet(paper: $0) }) {
                 ForEach(Project.Paper.allCases, id: \.self) { Text($0.label) }
             }
-            Picker("Orientation", selection: Binding { project.orientation } set: { project.setSheet(paper: project.paper, orientation: $0) }) {
+            if let fold = project.fold {
+                Picker("Fold", selection: Binding { fold } set: { project.setSheet(fold: $0) }) {
+                    Text("Quarter").tag(Fold.quarter)
+                    Text("Half").tag(Fold.half)
+                }
+                .pickerStyle(.segmented)
+            }
+            Picker(project.kind == .card ? "Shape" : "Orientation",
+                   selection: Binding { project.orientation } set: { project.setSheet(orientation: $0) }) {
                 ForEach(Project.Orientation.allCases, id: \.self) { Text($0.label) }
             }
             .pickerStyle(.segmented)
+            if project.kind == .card {
+                let size = project.size(of: .front)
+                LabeledContent("Folded size", value: "\(inches(size.width)) × \(inches(size.height)) in")
+            }
         }
         Section {
             Text("Select something on the page to change it. Double-click text or a calendar day to type.")
@@ -72,6 +87,44 @@ private struct TextControls: View {
                         .frame(width: 60)
                 }
             }
+        }
+    }
+}
+
+private struct HeadlineControls: View {
+    @Binding var headline: Headline
+
+    var body: some View {
+        Section("Headline") {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
+                ForEach(Headline.Shape.allCases, id: \.self) { shape in
+                    Button { headline.shape = shape } label: {
+                        SwiftUI.Canvas { context, size in
+                            // The shape itself, as in the old Print Shop.
+                            context.fill(Path(shape.outline(in: CGRect(origin: .zero, size: size).insetBy(dx: 5, dy: 5))), with: .foreground)
+                        }
+                        .frame(height: 30)
+                        .foregroundStyle(headline.shape == shape ? Color.white : Color.primary)
+                        .background(headline.shape == shape ? Color.accentColor : Color.primary.opacity(0.06), in: .rect(cornerRadius: 6))
+                    }
+                    .buttonStyle(.plain)
+                    .help(shape.label)
+                    .accessibilityLabel(shape.label)
+                    .accessibilityAddTraits(headline.shape == shape ? .isSelected : [])
+                }
+            }
+            StyleControls(style: $headline.style, aligns: false, sizes: false)
+            OptionalColor("Second color", color: $headline.bottomColor, initial: .red)
+            OptionalColor("Outline", color: $headline.outline, initial: .black)
+            if headline.outline != nil {
+                LabeledContent("Outline thickness") {
+                    TextField("Outline thickness", value: Binding { headline.outlineWidth } set: { headline.outlineWidth = min(max($0, 0.25), 24) },
+                              format: .number.precision(.fractionLength(0...2)))
+                        .labelsHidden()
+                        .frame(width: 60)
+                }
+            }
+            OptionalColor("Shadow", color: $headline.shadow, initial: .gray)
         }
     }
 }
@@ -179,6 +232,8 @@ private struct PlacementControls: View {
 private struct StyleControls: View {
     @Binding var style: TextStyle
     var aligns = true
+    /// A headline's size comes from its frame.
+    var sizes = true
 
     private static let families = NSFontManager.shared.availableFontFamilies
 
@@ -189,10 +244,12 @@ private struct StyleControls: View {
             ForEach(Self.families, id: \.self) { Text($0) }
         }
         HStack {
-            TextField("Size", value: Binding { style.size } set: { style.size = min(max($0, 4), 400) },
-                      format: .number.precision(.fractionLength(0...1)))
-                .frame(width: 44)
-            Stepper("Size", value: $style.size, in: 4...400)
+            if sizes {
+                TextField("Size", value: Binding { style.size } set: { style.size = min(max($0, 4), 400) },
+                          format: .number.precision(.fractionLength(0...1)))
+                    .frame(width: 44)
+                Stepper("Size", value: $style.size, in: 4...400)
+            }
             Spacer()
             Toggle("Bold", systemImage: "bold", isOn: $style.bold)
             Toggle("Italic", systemImage: "italic", isOn: $style.italic)
@@ -245,6 +302,15 @@ private struct OptionalColor: View {
                 Toggle(name, isOn: Binding { color != nil } set: { color = $0 ? initial : nil })
             }
             .labelsHidden()
+        }
+    }
+}
+
+private extension Headline.Shape {
+    var label: String {
+        switch self {
+        case .waveBack: "Wave Back"
+        default: rawValue.capitalized
         }
     }
 }
