@@ -10,6 +10,10 @@
 	<string>Fanfold</string>
 	<key>CFBundleDisplayName</key>
 	<string>Fanfold</string>
+	<key>CFBundleIconFile</key>
+	<string>Fanfold</string>
+	<key>CFBundleIconName</key>
+	<string>Fanfold</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

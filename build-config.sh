@@ -20,6 +20,13 @@ build_app() {
   cp "$SWIFT_BIN_DIR/FanfoldApp" "$APP/Contents/MacOS/FanfoldApp"
   cp Resources/Info.plist "$APP/Contents/Info.plist"
   build_number_from_git "$APP/Contents/Info.plist"
+  # The icon (drawn by research/make_icon.py): Assets.car for its layers, Fanfold.icns for older readers.
+  local partial; partial="$(mktemp)"
+  mkdir -p "$APP/Contents/Resources"
+  xcrun actool Resources/Fanfold.icon --compile "$APP/Contents/Resources" --app-icon Fanfold --platform macosx \
+    --minimum-deployment-target 26.0 --output-partial-info-plist "$partial" --errors --warnings >/dev/null
+  rm -f "$partial"
+  [[ -s "$APP/Contents/Resources/Assets.car" && -s "$APP/Contents/Resources/Fanfold.icns" ]] || { echo "the icon was not built" >&2; return 1; }
 }
 
 clean_project() { rm -rf .build; }

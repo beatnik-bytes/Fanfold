@@ -1,11 +1,13 @@
 # Handoff (2026-12-24)
 
-**Status:** Cards, banners, headlines in shapes, and the old app's borders and lines work in the app and in tests. A card with a border printed successfully (2026-12-24); banners and calendars not tried on paper yet.
+**Status:** Cards, banners, headlines in shapes, and the old app's borders and lines work in the app and in tests. A quarter-fold card with a border printed and folded successfully (2026-12-24); banners and calendars not tried on paper yet.
 
 ## Now
 - Nothing running. The folder is still `Printshop` (as in mac-build-kit's `projects.txt`); only the app is called Fanfold.
 
 ## Done lately
+- App icon: `Resources/Fanfold.icon`, drawn by `research/make_icon.py`, compiled by `build-config.sh`. Built and tested in a separate copy;
+  `build/Fanfold.app` gets it at the next `./build.sh` (the user was using that app).
 - 33315fb M7a: borders and lines (`Border.swift`, `PrintShopBorder.swift`) in the art library, on the page and in imports; document format version 5.
 - 56d560a M5: banners across or down, tiled with overlap and cut marks (`Banner.swift`); the old bulletin-board banner imports on its three sheets again.
 - 353ecc4 M4: greeting cards (`Imposition.swift`: panels, folds, sheets), headlines in 16 shapes (`Headline.swift`), View > Printed Sheets,
@@ -42,8 +44,7 @@
 - mac-build-kit's README project table has no row for this project (that file has the user's uncommitted edits).
 
 ## Waiting on the user
-- The user printed a card with a border successfully (2026-12-24; which fold wasn't said). Still to hear: do both kinds, quarter-fold and
-  half-fold, fold right, and does the half-fold's inside come out the right way up on the back?
+- The quarter-fold card printed and folded right (2026-12-24). Now trying the half-fold: does it fold right, and does the half-fold's inside come out the right way up on the back?
 - Print a short banner: do the taped seams line up?
 - Does dragging art onto the page work, and is the startup disk's space (20 GB free on 2026-12-23) a problem?
 - Drag a border onto the page. The working app has not been driven since borders were added
@@ -51,4 +52,4 @@
 - Import a few old calendars: is anything wrong or missing? (Projects imported before 2026-12-23 need importing again, for their clip art and headlines.)
 - Print a calendar on both printers: is it in place, and is anything cut off at the edges?
 - Whether to rename the project folder to `Fanfold` too (also `projects.txt`; best done between sessions).
-- An app icon, or a wish for one.
+- The app icon (folded printer paper with a pixel heart): keep it, or change something?
