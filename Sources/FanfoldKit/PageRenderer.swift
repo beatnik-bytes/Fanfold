@@ -18,6 +18,18 @@ enum PictureCache {
 
     static func size(of data: Data) -> CGSize? { decode(data)?.size }
 
+    private final class Drawing { let page: CGPDFPage; init(_ page: CGPDFPage) { self.page = page } }
+    private static nonisolated(unsafe) let drawings = NSCache<NSString, Drawing>()
+
+    /// The first page of a PDF file.
+    static func drawing(_ name: String, _ data: Data) -> CGPDFPage? {
+        let key = "\(name) \(data.count)" as NSString
+        if let drawing = drawings.object(forKey: key) { return drawing.page }
+        guard let page = CGDataProvider(data: data as CFData).flatMap(CGPDFDocument.init)?.page(at: 1) else { return nil }
+        drawings.setObject(Drawing(page), forKey: key)
+        return page
+    }
+
     private static func decode(_ data: Data) -> NSImage? {
         guard let image = NSImage(data: data), image.isValid, image.size.width > 0, image.size.height > 0 else { return nil }
         return image
@@ -28,6 +40,8 @@ enum PictureCache {
 public struct PageRenderer {
     public let package: ProjectPackage
     public let locale: Locale
+    /// How large a pixel of the screen is, in points. Zero on paper.
+    public var pixel = 0.0
     static let textInset = 4.0
     static let smallestNote = 0.5
 
@@ -115,6 +129,8 @@ public struct PageRenderer {
             var hiddenDay: String?
             if case .day(object.id, let key) = hidden { hiddenDay = key }
             draw(calendar, in: object.frame, context, hiddenDay: hiddenDay)
+        case .border(let border): draw(border.cells(in: object.frame), context)
+        case .line(let line): draw(line.cells(in: object.frame), context)
         }
         if object.opacity < 1 { context.endTransparencyLayer() }
     }
@@ -153,6 +169,30 @@ public struct PageRenderer {
         }
         image.draw(in: frame, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true,
                    hints: [.interpolation: NSImageInterpolation.high.rawValue])
+    }
+
+    private func draw(_ cells: [TrimCell], _ context: CGContext) {
+        for cell in cells {
+            context.saveGState()
+            context.translateBy(x: cell.frame.midX, y: cell.frame.midY)
+            context.scaleBy(x: cell.isFlippedAcross ? -1 : 1, y: cell.isFlippedDown ? -1 : 1)
+            // They overlap a hair, as in the old app, or light shows between them: a whole pixel on the screen, where edges are blended.
+            let overlap = min(max(pixel * 1.1, 0.24), min(cell.frame.width, cell.frame.height) / 4)
+            let size = CGSize(width: cell.frame.width + overlap, height: cell.frame.height + overlap)
+            let place = CGRect(center: .zero, size: size)
+            if let data = package.media[cell.piece.media], let page = PictureCache.drawing(cell.piece.media, data) {
+                // Not as an image: those are moved to whole pixels, which leaves gaps.
+                let box = page.getBoxRect(.mediaBox)
+                context.clip(to: place)
+                context.translateBy(x: place.minX, y: place.maxY)
+                context.scaleBy(x: place.width / box.width, y: -place.height / box.height)
+                context.translateBy(x: -box.minX, y: -box.minY)
+                context.drawPDFPage(page)
+            } else {
+                draw(Picture(media: cell.piece.media), in: place, context)
+            }
+            context.restoreGState()
+        }
     }
 
     private func draw(_ calendar: MonthCalendar, in frame: CGRect, _ context: CGContext, hiddenDay: String?) {
@@ -228,7 +268,7 @@ public struct PageRenderer {
                 let inside = Self.textArea(of: object.frame)
                 let height = TextLayout.size(box.styled, width: inside.width).height
                 return height > object.frame.height ? [(.box(object.id), object.frame)] : []
-            case .headline, .picture: return []
+            case .headline, .picture, .border, .line: return []
             case .calendar(let calendar):
                 return CalendarLayout(calendar, in: object.frame).days.compactMap { day in
                     let contents = calendar[day: day.cell.key]
@@ -237,6 +277,42 @@ public struct PageRenderer {
                     return fit.fits ? nil : (.day(object.id, day.cell.key), day.frame)
                 }
             }
+        }
+    }
+
+    /// The objects in a part of the front, on nothing.
+    func pdf(of area: CGRect) -> Data {
+        let data = NSMutableData()
+        var box = CGRect(origin: .zero, size: area.size)
+        guard let consumer = CGDataConsumer(data: data), let context = CGContext(consumer: consumer, mediaBox: &box, nil) else { return Data() }
+        context.beginPDFPage(nil)
+        drawObjects(in: area, scale: 1, context)
+        context.endPDFPage()
+        context.closePDF()
+        return data as Data
+    }
+
+    func image(of area: CGRect, scale: Double) -> CGImage? {
+        guard let context = Self.bitmap(area.size, scale) else { return nil }
+        var screen = self
+        screen.pixel = 1 / scale
+        screen.drawObjects(in: area, scale: scale, context)
+        return context.makeImage()
+    }
+
+    private func drawObjects(in area: CGRect, scale: Double, _ context: CGContext) {
+        context.translateBy(x: -area.minX * scale, y: area.maxY * scale)
+        context.scaleBy(x: scale, y: -scale)
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+        for object in package.objects(on: .front) { draw(object, in: context, hidden: nil) }
+    }
+
+    private static func bitmap(_ size: CGSize, _ scale: Double) -> CGContext? {
+        CGColorSpace(name: CGColorSpace.sRGB).flatMap {
+            CGContext(data: nil, width: Int(size.width * scale), height: Int(size.height * scale), bitsPerComponent: 8, bytesPerRow: 0, space: $0,
+                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
         }
     }
 
@@ -259,18 +335,19 @@ public struct PageRenderer {
 
     /// `scale` is pixels per point.
     public func image(_ panel: Panel = .front, scale: Double) -> CGImage? {
-        image(package.project.size(of: panel), scale) { draw(panel, in: $0) }
+        var screen = self
+        screen.pixel = 1 / scale
+        return image(package.project.size(of: panel), scale) { screen.draw(panel, in: $0) }
     }
 
     public func sheetImage(_ sheet: Int, scale: Double) -> CGImage? {
-        image(package.project.sheetSize, scale) { drawSheet(sheet, in: $0) }
+        var screen = self
+        screen.pixel = 1 / scale
+        return image(package.project.sheetSize, scale) { screen.drawSheet(sheet, in: $0) }
     }
 
     private func image(_ size: CGSize, _ scale: Double, _ draw: (CGContext) -> Void) -> CGImage? {
-        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-              let context = CGContext(data: nil, width: Int(size.width * scale), height: Int(size.height * scale), bitsPerComponent: 8,
-                                      bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        else { return nil }
+        guard let context = Self.bitmap(size, scale) else { return nil }
         context.translateBy(x: 0, y: size.height * scale)
         context.scaleBy(x: scale, y: -scale)
         draw(context)

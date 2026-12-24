@@ -55,7 +55,7 @@ private struct Reader {
 
     init(_ file: PrintShopRecord) throws {
         self.file = file
-        pages = try file.child("PSD5")
+        pages = try (file["ZPD5"].map { try $0.unpacked() } ?? file).child("PSD5")
     }
 
     var notes: [String] {
@@ -137,9 +137,10 @@ private struct Reader {
             try readPhoto(photo.data, place)
         } else if let art = object[PrintShopRecord.art] {
             readArt(art.data, place)
-        } else if kind.hasSuffix("Border") {
-            otherParts.insert("fancy border (now a plain line)")
-            add(place, .text(TextBox(border: .black)))
+        } else if let border = object[PrintShopRecord.border] {
+            readBorder(border.data, place, isLine: false, thickness: kind == "Border" ? Border.pageThickness : Border.smallThickness)
+        } else if let line = object[PrintShopRecord.line] {
+            readBorder(line.data, place, isLine: true)
         } else {
             otherParts.insert(kind == "Path" ? "drawn shape" : kind)
         }
@@ -358,6 +359,17 @@ private struct Reader {
         } catch {
             Trace.importing.log("\(error)")
             otherParts.insert("clip art that can’t be read")
+        }
+    }
+
+    private mutating func readBorder(_ data: Bytes, _ place: PrintShopPlace, isLine: Bool, thickness: Double = Border.pageThickness) {
+        do {
+            let decoration = try PrintShopBorder(data, at: PrintShopBorder.inProject).decoration(isLine: isLine, thickness: thickness)
+            package.media.merge(decoration.media) { mine, _ in mine }
+            add(place, decoration.content)
+        } catch {
+            Trace.importing.log("\(error)")
+            otherParts.insert(isLine ? "decorative line" : "border that can’t be read")
         }
     }
 

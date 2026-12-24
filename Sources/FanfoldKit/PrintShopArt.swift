@@ -304,7 +304,7 @@ public struct PrintShopCollection: Sendable {
 
     public init(_ file: Data) throws {
         let contents = try PrintShopRecord(file: file).child("CONT")
-        let names = try contents.child("NAMS").data, keywords = try contents.child("GKWC").data, table = try contents.child("CTGR").data
+        let names = try contents.child("NAMS").data, keywords = try contents.child("GKWC").data, table = try contents.child(["CTGR", "CTBR", "CTLN"].first { contents[$0] != nil } ?? "CTGR").data
         /// Up to its zero byte.
         func string(_ data: Bytes, _ start: Int) throws -> String {
             guard data.bytes.indices.contains(start) else { throw PrintShopArt.damaged("no name at \(start)") }
@@ -317,7 +317,7 @@ public struct PrintShopCollection: Sendable {
             at += 5 + end
         }
         self.categories = categories
-        items = try contents.child("GRHD").children.filter { $0.data.count >= 28 }.map { record in
+        items = try contents.child(["GRHD", "BRHD", "LNHD"].first { contents[$0] != nil } ?? "GRHD").children.filter { $0.data.count >= 28 }.map { record in
             let at = try record.data.long(12)
             let words = try keywords.slice(at + 4, try keywords.long(at)).bytes.split(separator: 0).map { String(bytes: $0, encoding: .macOSRoman) ?? "" }
             return Item(number: try record.data.long(0), form: try record.data.short(4), category: try record.data.short(6),

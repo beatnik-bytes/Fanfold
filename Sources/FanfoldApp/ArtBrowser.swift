@@ -58,11 +58,11 @@ final class ArtStore {
 
 /// The panel beside the page: search, choose a category, and drag to the page or double-click.
 struct ArtBrowser: View {
+    @Binding var kind: ArtLibrary.Kind
     let add: (ArtItem) -> Void
     @State private var store = ArtStore.shared
     @State private var text = ""
     @State private var category: Int?
-    @State private var kind = ArtLibrary.Kind.all
     @State private var found: [ArtItem] = []
 
     var body: some View {
@@ -97,13 +97,22 @@ struct ArtBrowser: View {
                     Text("All").tag(ArtLibrary.Kind.all)
                     Text("Drawings").tag(ArtLibrary.Kind.drawings)
                     Text("Photos").tag(ArtLibrary.Kind.photos)
+                    Text("Borders").tag(ArtLibrary.Kind.borders)
+                    Text("Lines").tag(ArtLibrary.Kind.lines)
                 }
-                .pickerStyle(.segmented)
             }
             .labelsHidden()
             .padding(.horizontal, 12)
             .padding(.top, 8)
-            if found.isEmpty {
+            if !library.hasTrim, kind == .borders || kind == .lines {
+                ContentUnavailableView {
+                    Label("Not Copied Yet", systemImage: "square.dashed")
+                } description: {
+                    Text("Fanfold's copy of the art was made before it had borders and lines. Choose The Print Shop 2 to add them.")
+                } actions: {
+                    Button("Copy Art…") { store.setUp() }
+                }
+            } else if found.isEmpty {
                 ContentUnavailableView.search(text: text)
             } else {
                 ScrollView {
@@ -168,6 +177,13 @@ private struct ArtCell: View {
     static func provider(_ item: ArtItem, _ library: ArtLibrary) -> NSItemProvider {
         let provider = NSItemProvider()
         provider.suggestedName = item.name
+        if item.isTrim {
+            // First, so that our own pages get a border and not a picture of one.
+            provider.registerDataRepresentation(forTypeIdentifier: CanvasView.objectType.rawValue, visibility: .all) { done in
+                do { done(try JSONEncoder().encode(library.clipping(item)), nil) } catch { done(nil, error) }
+                return nil
+            }
+        }
         provider.registerDataRepresentation(for: UTType(filenameExtension: library.fileType(item)) ?? .image) { done in
             do { done(try library.picture(item).data, nil) } catch { done(nil, error) }
             return nil

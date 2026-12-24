@@ -16,6 +16,8 @@ final class EditorState {
     private(set) var showsSheets = false
     /// Whether the art library is beside the page.
     var showsArt = false
+    /// What of it is shown.
+    var artKind = ArtLibrary.Kind.all
     /// Screen size against paper size; nil fits the page in the window.
     var zoom: Double?
     /// The size it has now, kept by the canvas.
@@ -24,6 +26,11 @@ final class EditorState {
     func select(_ id: UUID?, day: String? = nil) {
         selection = id
         self.day = day
+    }
+
+    func showArt(_ kind: ArtLibrary.Kind) {
+        artKind = kind
+        showsArt = true
     }
 
     /// Goes to a part of a card, or with nil to its printed sheets.
@@ -85,7 +92,9 @@ struct Editor {
 
     func addArt(_ item: ArtItem) {
         do {
-            guard let art = try ArtStore.shared.library?.picture(item) else { return }
+            guard let library = ArtStore.shared.library else { return }
+            if item.isTrim { return state.select(package.wrappedValue.add(try library.decoration(item), on: panel, replacing: state.selection)) }
+            let art = try library.picture(item)
             guard let id = package.wrappedValue.addPicture(art.data, type: art.type, on: panel) else { throw CocoaError(.fileReadCorruptFile) }
             state.select(id)
         } catch {
@@ -174,7 +183,9 @@ struct EditorCommands: Commands {
             EditorItem("Text Box") { $0.addText() }.keyboardShortcut("t", modifiers: [.command, .option])
             EditorItem("Headline") { $0.addHeadline() }.keyboardShortcut("h", modifiers: [.command, .option, .shift])
             EditorItem("Picture…") { $0.addPicture() }.keyboardShortcut("i", modifiers: [.command, .option])
-            EditorItem("Art…") { $0.state.showsArt = true }
+            EditorItem("Art…") { $0.state.showArt(.all) }
+            EditorItem("Border…") { $0.state.showArt(.borders) }
+            EditorItem("Line…") { $0.state.showArt(.lines) }
             EditorItem("Month Calendar") { $0.addCalendar() }
         }
         CommandMenu("Arrange") {

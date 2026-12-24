@@ -112,7 +112,7 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
         self.state = state
         self.edit = edit
         super.init(frame: .zero)
-        registerForDraggedTypes([.fileURL, .png, .tiff, .pdf, Self.jpeg])
+        registerForDraggedTypes([Self.objectType, .fileURL, .png, .tiff, .pdf, Self.jpeg])
         update()
     }
 
@@ -176,7 +176,8 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
 
         var shown = package
         if let draft { shown[draft.id] = draft }
-        let renderer = PageRenderer(shown)
+        var renderer = PageRenderer(shown)
+        renderer.pixel = convertFromBacking(NSSize(width: 1, height: 1)).width
         context.saveGState()
         context.clip(to: sheet)
         renderer.draw(panel, in: context, hidden: textTarget)
@@ -425,7 +426,7 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
         let panel = panel
         let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
         if let data = pasteboard.data(forType: Self.objectType), let clipping = try? JSONDecoder().decode(Clipping.self, from: data) {
-            change("paste object") { added = $0.paste(clipping, on: panel) }
+            change("paste object") { added = $0.paste(clipping, at: point, on: panel) }
         } else if !urls.isEmpty {
             change("add files") { package in
                 for url in urls {
@@ -463,7 +464,7 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
         switch object.content {
         case .text, .headline: state.editing = .box(object.id)
         case .calendar: state.editing = state.day.map { .day(object.id, $0) }
-        case .picture: return
+        case .picture, .border, .line: return
         }
         update()
     }
@@ -536,7 +537,7 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
             view.isVerticallyResizable = false
             view.frame = object.frame
             view.textContainerInset = NSSize(width: 0, height: max(0, (object.frame.height - height) / 2))
-        case .picture: return
+        case .picture, .border, .line: return
         }
         if object.rotation != 0 { view.frameCenterRotation = object.rotation }
     }
@@ -653,6 +654,8 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
             case .text(let box): return element(.staticText, object.frame, box.text, in: self)
             case .headline(let headline): return element(.staticText, object.frame, headline.text, in: self)
             case .picture: return element(.image, object.frame, "Picture", in: self)
+            case .border: return element(.image, object.frame, "Border", in: self)
+            case .line: return element(.image, object.frame, "Line", in: self)
             case .calendar(let calendar):
                 let month = element(.group, object.frame, calendar.title(), in: self)
                 month?.setAccessibilityChildren(CalendarLayout(calendar, in: object.frame).days.filter(\.isWritable).compactMap {

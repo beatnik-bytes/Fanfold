@@ -3,7 +3,7 @@ import Foundation
 /// A `.fanfold` document on disk: a folder holding `document.json` and `media/`.
 public struct ProjectPackage: Equatable, Sendable {
     /// The newest `document.json` this app reads, and the one it writes.
-    public static let formatVersion = 4
+    public static let formatVersion = 5
 
     public enum ReadError: LocalizedError, Equatable {
         case notAProject
@@ -53,7 +53,7 @@ public struct ProjectPackage: Equatable, Sendable {
         let json = try encoder.encode(Stored(formatVersion: Self.formatVersion, project: project))
         var files = ["document.json": FileWrapper(regularFileWithContents: json)]
         // Pictures taken off the page stay in memory for undo, but not in the file.
-        let used = project.objects.compactMap { if case .picture(let picture) = $0.content { picture.media } else { nil } }
+        let used = Set(project.objects.flatMap(\.content.media))
         let media = media.filter { used.contains($0.key) }
         if !media.isEmpty {
             files["media"] = FileWrapper(directoryWithFileWrappers: media.mapValues(FileWrapper.init(regularFileWithContents:)))

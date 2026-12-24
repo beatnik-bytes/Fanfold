@@ -14,6 +14,8 @@ struct Inspector: View {
                 case .text(let box): TextControls(box: content(id, box) { .text($0) })
                 case .headline(let headline): HeadlineControls(headline: content(id, headline) { .headline($0) })
                 case .calendar(let calendar): CalendarControls(calendar: content(id, calendar) { .calendar($0) }, day: state.day)
+                case .border(let border): BorderControls(border: content(id, border) { .border($0) }, change: { state.showArt(.borders) })
+                case .line: LineControls { state.showArt(.lines) }
                 case .picture: EmptyView()
                 }
                 PlacementControls(object: Binding { package[id] ?? object } set: { package[id] = $0 })
@@ -130,6 +132,28 @@ private struct HeadlineControls: View {
                 }
             }
             OptionalColor("Shadow", color: $headline.shadow, initial: .gray)
+        }
+    }
+}
+
+private struct BorderControls: View {
+    @Binding var border: Border
+    let change: () -> Void
+
+    var body: some View {
+        Section("Border") {
+            Slider(value: $border.thickness, in: Border.thicknesses) { Text("Thickness") }
+            Button("Change Border…", action: change).help("Double-click another border in the art library")
+        }
+    }
+}
+
+private struct LineControls: View {
+    let change: () -> Void
+
+    var body: some View {
+        Section("Line") {
+            Button("Change Line…", action: change).help("Double-click another line in the art library")
         }
     }
 }

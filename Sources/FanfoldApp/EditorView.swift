@@ -19,7 +19,7 @@ struct EditorView: View {
     var body: some View {
         HStack(spacing: 0) {
             if state.showsArt {
-                ArtBrowser { editor.addArt($0) }.frame(width: 290)
+                ArtBrowser(kind: Bindable(state).artKind) { editor.addArt($0) }.frame(width: 290)
                 Divider()
             }
             Canvas(package: $package, editor: editor, state: state, panel: state.panel, selection: state.selection, day: state.day,

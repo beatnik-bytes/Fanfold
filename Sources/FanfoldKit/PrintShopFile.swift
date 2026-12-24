@@ -15,6 +15,8 @@ struct PrintShopRecord {
 
     static let photo = "\u{03}\u{16}\u{00}\u{01}"
     static let art = "\u{02}\u{16}\u{00}\u{01}"
+    static let line = "\u{02}\u{16}\u{00}\u{05}"
+    static let border = "\u{02}\u{16}\u{00}\u{06}"
 
     init(file: Data) throws {
         guard file.starts(with: Self.magic) else { throw Failure.notPrintShop }
@@ -41,6 +43,17 @@ struct PrintShopRecord {
     }
 
     subscript(name: String) -> PrintShopRecord? { children.first { $0.name == name } }
+
+    /// The ready-made projects are packed: the size, the packed size, and a whole file in zlib's format.
+    func unpacked() throws -> PrintShopRecord {
+        let size = try data.long(0), packed = try data.slice(8, data.long(4)).bytes
+        // No more than 1032 times smaller is possible; a two-byte head comes before what Apple's reader wants.
+        guard size <= packed.count * 1032, packed.count > 6,
+              let file = try? (Data(packed[2...]) as NSData).decompressed(using: .zlib), file.length == size else {
+            throw Failure.damaged("packed project")
+        }
+        return try PrintShopRecord(file: file as Data)
+    }
 
     func child(_ name: String) throws -> PrintShopRecord {
         guard let child = self[name] else { throw Failure.damaged("no \(name) in \(self.name)") }

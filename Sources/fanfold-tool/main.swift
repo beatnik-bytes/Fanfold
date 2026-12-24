@@ -7,6 +7,7 @@ let usage = """
            fanfold-tool render FILE.fanfold OUT.pdf|OUT.png [front|inside|back]     (the sheets, or the first sheet, or a panel)
            fanfold-tool import OLD.psf OUT.fanfold
            fanfold-tool art FOLDER [SEARCH OUT.png]     (counts the art in a folder; draws the first 100 found)
+           fanfold-tool check-designs FOLDER OUT [WORD]     (imports the old app's ready-made projects; draws the ones least like their pictures)
            fanfold-tool copy-art OLD-APP ART-CD     (into Fanfold's own folder, for its art library)
            fanfold-tool new-calendar YEAR MONTH OUT.fanfold
            fanfold-tool new-card quarter|half tall|wide GREETING OUT.fanfold
@@ -63,6 +64,8 @@ do {
         if let sheet = artSheet(library, Array(found.prefix(100))) {
             try NSBitmapImageRep(cgImage: sheet).representation(using: .png, properties: [:])?.write(to: URL(filePath: arguments[3]))
         }
+    case ("check-designs", 3), ("check-designs", 4):
+        try checkDesigns(in: URL(filePath: arguments[1]), to: URL(filePath: arguments[2]), named: arguments.count == 4 ? arguments[3] : nil)
     case ("copy-art", 2...):
         try ArtLibrary.copy(from: arguments.dropFirst().map { URL(filePath: $0, directoryHint: .isDirectory) })
         print("copied to \(ArtLibrary.folder.path)")

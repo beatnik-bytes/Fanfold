@@ -84,6 +84,18 @@ public struct PageObject: Codable, Equatable, Identifiable, Sendable {
         case headline(Headline)
         case picture(Picture)
         case calendar(MonthCalendar)
+        case border(Border)
+        case line(TrimLine)
+
+        /// The names of the files it needs.
+        var media: [String] {
+            switch self {
+            case .text, .headline, .calendar: []
+            case .picture(let picture): [picture.media]
+            case .border(let border): border.pieces.values.map(\.media)
+            case .line(let line): [line.left.media, line.middle.media] + (line.right.map { [$0.media] } ?? [])
+            }
+        }
     }
 
     public var id: UUID
@@ -115,7 +127,7 @@ public struct PageObject: Codable, Equatable, Identifiable, Sendable {
 
 /// Saved with the kind of content as the key: `{"text": {…}}`.
 extension PageObject.Content: Codable {
-    private enum Key: String, CodingKey { case text, headline, picture, calendar }
+    private enum Key: String, CodingKey { case text, headline, picture, calendar, border, line }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: Key.self)
@@ -124,6 +136,8 @@ extension PageObject.Content: Codable {
         case .headline: self = .headline(try container.decode(Headline.self, forKey: .headline))
         case .picture: self = .picture(try container.decode(Picture.self, forKey: .picture))
         case .calendar: self = .calendar(try container.decode(MonthCalendar.self, forKey: .calendar))
+        case .border: self = .border(try container.decode(Border.self, forKey: .border))
+        case .line: self = .line(try container.decode(TrimLine.self, forKey: .line))
         case nil: throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "unknown object"))
         }
     }
@@ -135,6 +149,8 @@ extension PageObject.Content: Codable {
         case .headline(let headline): try container.encode(headline, forKey: .headline)
         case .picture(let picture): try container.encode(picture, forKey: .picture)
         case .calendar(let calendar): try container.encode(calendar, forKey: .calendar)
+        case .border(let border): try container.encode(border, forKey: .border)
+        case .line(let line): try container.encode(line, forKey: .line)
         }
     }
 }

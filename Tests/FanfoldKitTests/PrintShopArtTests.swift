@@ -93,6 +93,8 @@ private let collections = URL(filePath: #filePath).deletingLastPathComponent()
 
 @Test(.enabled(if: FileManager.default.fileExists(atPath: collections.path))) func theOldCollectionsOpen() throws {
     let library = try ArtLibrary(collections)
-    #expect(library.items.count == 17174)
+    #expect(library.items.filter { !$0.isTrim }.count == 17174)
+    #expect(library.search("", kind: .borders).count == 246 && library.search("", kind: .lines).count == 151)
+    for item in library.items where item.isTrim { #expect(throws: Never.self, "\(item.id)") { try library.decoration(item) } }
     for (index, item) in library.items.enumerated() where index % 60 == 0 { #expect(library.thumbnail(item, pixels: 16) != nil, "\(item.id)") }
 }

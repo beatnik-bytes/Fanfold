@@ -1,6 +1,6 @@
 # Fanfold: design
 
-**Status:** agreed to start, 2026-12-22; M0 to M5 are done. The user chose "Fanfold" as the name for now
+**Status:** agreed to start, 2026-12-22; M0 to M5 and M7a are done. The user chose "Fanfold" as the name for now
 (2026-12-23). It was checked with light web searches only, not as a trademark.
 
 ## 1. What it is
@@ -96,7 +96,9 @@ Checked against the files here with the scripts in `research/`. "Known" was test
 | `GR04`, `GR08` collections | 6,372 vector pictures with names, categories, keywords | in the art library |
 | `PHOTOS2/` | 10,851 JPEGs in category folders; most 400 to 999 px wide | in the art library; good to about 2 to 3 inches in print |
 | `PH*` collections | names, categories and keywords of the 10,802 photos, with 200-pixel previews and each photo's path in `PHOTOS2/` | in the art library |
-| Borders, lines, backgrounds, layouts, QuickStart designs | `.brc .lnc .bkc .lyc .rmc` | same container; contents not decoded |
+| Borders and lines | `BR*.brc`, `LN*.lnc`: 246 and 151 | in the art library |
+| QuickStart designs | `.rmc`: 5,051 whole projects with previews | open, but lack backgrounds, panels and more (see below) |
+| Backgrounds, layouts | `.bkc .lyc` | same container; contents not decoded |
 | Fonts | 243 `.dfont` files | to check: that macOS 27 still loads them |
 | `COLLEXNS2/` | **empty**, on the original art CD too | nothing to recover: the CD and this copy match by file name and size |
 
@@ -121,6 +123,23 @@ number (4 bytes), form (2; 0 square, 1 wide, 2 tall, 11 photo, 23 cut-out photo)
 keywords in `GKWC` (4; a length, then zero-terminated words). A drawing starts at byte 36. A photo has its preview's length at 24 and the JPEG
 preview at 28; after that, four `ff` bytes and the full photo's path within `PHOTOS2`. `CTGR` is a count, then per category its id twice (2 bytes
 each) and its name; ids that are multiples of 100 are groups, and the ones after them belong to them.
+
+**Borders and lines (`.brc`, `.lnc`, and record 02160006 or 02160005 in projects), solved 2026-12-23.** Items as in `.grc` (`BRHD`/`LNHD`, `CTBR`/`CTLN`).
+From 28 in a collection and from 6 in a project: four masks (which pieces there are, a second one nearly always the same, which are turned over
+on the opposite side, which are stretched and not repeated), the size of each of 11 pieces, 12 bytes, and the pieces, each a drawing as in `.grc`.
+- A border's pieces: 0 corner; 1, 2, 3 for the top: beside the corner, in the middle, repeated; 4, 5, 6 the same for the side; 7, 8 take turns
+  along the top and 9, 10 along the side. A line's: left end, right end, middle.
+- Measured in the two 2006 banner PDFs: the corner is 1/11 of the shorter side, 1/13 for a "mini" border. The repeated pieces are fitted to the
+  nearest even number, or odd when two take turns or one is in the middle, and overlap by 0.24 points.
+
+**Ready-made designs (`.rmc`), opened 2026-12-23.** An item (`RMPF`) has its name's offset in `NAMS`, a number, a kind of project and a category, and a
+child `PROJ`: a whole `.psf` file, usually with `ZPD5` in place of `PSD5`: size, packed size, and a file in zlib's format that holds the `PSD5`.
+`fanfold-tool check-designs` imports them all and compares them with their previews. 279 of 5,051 don't open. The others lack
+the page's background, the panels of cards and labels (record `PANL`), photos that are only named, drawn shapes, recolored drawings, and most
+headline shapes (38 numbers are used; 1, 4, 6, 25, 23 and 5 most).
+`PANL`, seen in a few designs so far: 43 bytes for one panel and 12 more for each further one, with children `CBKD` (the background, as for a text box: first
+2 bytes 0 none, 1 a color, 2 a gradient of two colors from 4 on) and `VWDT` (a zero, a count, and the numbers of the panel's objects, back to
+front). The second number of an item is the kind of project: 0 sign, 1 certificate, 10 half-page card, 12 and 13 other cards, 24 envelope.
 
 ## 6. Dot-matrix printing
 
@@ -159,6 +178,8 @@ Each ends with something to try, and tests that fail without the work.
 | M4 (done, not yet on paper) | **Greeting cards**, headline shapes | a quarter-fold card prints and folds correctly |
 | M5 (done, not yet on paper) | **Banners**, tiled | a banner tapes together with aligned seams |
 | M6 | **Dot matrix**, retro mode | the ESC/P bytes draw back to the right image; on paper only if a printer turns up |
-| M7 | Borders, backgrounds, QuickStart designs, other calendar kinds | as far as the formats allow |
+| M7a (done) | **Borders and lines** | they match the old previews; dragged, resized and swapped on the page |
+| M7b | **QuickStart designs**: backgrounds, panels, named photos, headline shapes; a chooser | most designs look like their previews |
+| M7c | Other calendar kinds, layouts | as far as the formats allow |
 
 Calendars come first because 41 of the 45 old projects are calendars, so M1 and M2 check each other.

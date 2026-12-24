@@ -297,3 +297,46 @@ private let realFiles = ((try? FileManager.default.contentsOfDirectory(at: realF
         #expect(PageRenderer(old.package).overflows().isEmpty, "\(file.lastPathComponent)")
     }
 }
+
+@Test func bordersAndLinesOfOldProjectsAreKept() throws {
+    let pieces = Data(count: 6) + oldPieces(count: 11, mask: 0x49, mirrored: 0x49, size: (95, 95))
+    let ends = Data(count: 6) + oldPieces(count: 3, mask: 0x5, mirrored: 0, size: (54, 54))
+    let old = try imported(Old.file([
+        Old.object("Border", CGRect(x: 0, y: 0, width: 612, height: 792), [Old(name: PrintShopRecord.border, data: pieces)]),
+        Old.object("MiniBorder", CGRect(x: 100, y: 200, width: 300, height: 200), [Old(name: PrintShopRecord.border, data: pieces)]),
+        Old.object("HorizontalLine", CGRect(x: 50, y: 500, width: 400, height: 20), [Old(name: PrintShopRecord.line, data: ends)]),
+        Old.object("Border", CGRect(x: 0, y: 0, width: 612, height: 792), [Old(name: PrintShopRecord.border, data: Data(pieces.prefix(90)))]),
+    ]))
+    let objects = old.package.project.objects
+    guard objects.count == 3, case .border(let page) = objects[0].content, case .border(let small) = objects[1].content,
+          case .line(let line) = objects[2].content else { throw CancellationError() }
+    #expect(page.thickness == Border.pageThickness && small.thickness == Border.smallThickness)
+    #expect(page.pieces.count == 3 && page.pieces.values.allSatisfy { old.package.media[$0.media] != nil })
+    #expect(line.right == nil && !line.left.isMirrored && close(objects[2].frame, CGRect(x: 50, y: 500, width: 400, height: 20)))
+    #expect(old.notes.count == 1 && old.notes[0].contains("border that can’t be read"))
+}
+
+/// The projects that came with the old app hold the same, packed.
+@Test func packedProjectsOpen() throws {
+    let whole = Old.file([Old.object("MiniBorder", CGRect(x: 100, y: 200, width: 300, height: 200),
+                                     [Old(name: PrintShopRecord.border, data: Data(count: 6) + oldPieces(count: 11, mask: 1, mirrored: 0, size: (95, 95)))])])
+    let packed = Data([0x78, 0xda]) + (try (whole as NSData).compressed(using: .zlib) as Data)
+    func project(_ size: Int, _ packed: Data) -> Old { Old(name: "PROJ", data: Old(name: "", children: [
+        Old(name: "TMBN", data: Old.long(3) + Data([1, 2, 3, 4, 5])), Old(name: "ZPD5", data: Old.long(size, packed.count) + packed),
+    ]).bytes()) }
+    #expect(try imported(project(whole.count, packed).data).package.project.objects.count == 1)
+    for (size, data) in [(whole.count + 1, packed), (whole.count, packed.prefix(packed.count / 2)), (whole.count, Data(count: 40)), (1 << 30, packed), (0, Data())] {
+        #expect(throws: PrintShopImport.Failure.damaged) { try imported(project(size, data).data) }
+    }
+
+    let good = project(whole.count, packed)
+    let collection = Old(name: "", children: [Old(name: "CONT", children: [
+        Old(name: "RMHD", data: Old.long(2, 0), children: [Old(name: "RMPF", data: Old.long(6, 7, 1, 10, 0, 0), children: [good]),
+                                                           Old(name: "RMPF", data: Old.long(0, 8, 1, 10, 0, 0), children: [good])]),
+        Old(name: "NAMS", data: Data("First\0Second\0".utf8)),
+    ])]).bytes()
+    let designs = try PrintShopDesigns(collection).designs
+    #expect(designs.map(\.name) == ["Second", "First"])
+    for design in designs { #expect(collection[design.start..<(design.start + design.length)] == good.data) }
+    #expect(PrintShopDesigns.preview(good.data) == Data([1, 2, 3, 4, 5]))
+}

@@ -76,7 +76,7 @@ public struct Project: Codable, Equatable, Sendable {
         objects.contains { if case .calendar = $0.content { true } else { false } }
     }
 
-    /// Changes the sheet and keeps the layout: calendars, and a banner's headlines, stretch with the page; other objects keep their size and shape
+    /// Changes the sheet and keeps the layout: calendars, borders, and a banner's headlines, stretch with the page; other objects keep their size and shape
     /// (smaller only if they would not fit) and their place on it.
     public mutating func setSheet(paper: Paper? = nil, orientation: Orientation? = nil, fold: Fold? = nil, length: Int? = nil) {
         let before = self
@@ -90,7 +90,7 @@ public struct Project: Codable, Equatable, Sendable {
             let (x, y) = (new.width / old.width, new.height / old.height)
             let frame = objects[index].frame
             let stretches = switch objects[index].content {
-            case .calendar: true
+            case .calendar, .border: true
             // Not when the banner is turned, which would squeeze the words flat.
             case .headline: kind == .banner && before.orientation == self.orientation
             default: false

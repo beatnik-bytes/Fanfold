@@ -53,6 +53,9 @@ private final class Bench {
     }
 }
 
+/// `NSPasteboard.withUniqueName` names them by the clock, and two test runs at once can get the same one.
+private func ownPasteboard() -> NSPasteboard { NSPasteboard(name: .init("fanfold-test-\(UUID().uuidString)")) }
+
 @MainActor
 private func october() throws -> (bench: Bench, id: UUID, day: (Int) -> CGPoint) {
     let project = Project.calendar(year: 2026, month: 10)
@@ -77,7 +80,7 @@ final class CanvasTests: XCTestCase {
         let context = try XCTUnwrap(CGContext(data: nil, width: 40, height: 20, bitsPerComponent: 8, bytesPerRow: 0,
                                               space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
         let image = NSBitmapImageRep(cgImage: try XCTUnwrap(context.makeImage()))
-        let pasteboard = NSPasteboard.withUniqueName()
+        let pasteboard = ownPasteboard()
         defer { pasteboard.releaseGlobally() }
         pasteboard.setData(image.representation(using: .jpeg, properties: [:]), forType: CanvasView.jpeg)
         XCTAssertTrue(bench.canvas.registeredDraggedTypes.contains(CanvasView.jpeg))
@@ -102,7 +105,7 @@ final class CanvasTests: XCTestCase {
         try bench.click(inside.frame.center)
         XCTAssertEqual(bench.state.selection, inside.id)
         // What is dropped stays on this part, and a drag snaps to the middle of the half.
-        let pasteboard = NSPasteboard.withUniqueName()
+        let pasteboard = ownPasteboard()
         defer { pasteboard.releaseGlobally() }
         pasteboard.setString("Love, Grandma", forType: .string)
         XCTAssertTrue(bench.canvas.insert(from: pasteboard, at: CGPoint(x: 150, y: 80)))
@@ -282,7 +285,7 @@ final class CanvasTests: XCTestCase {
 
     func testPicturesAndTextComeFromThePasteboard() throws {
         let bench = Bench(ProjectPackage())
-        let pasteboard = NSPasteboard.withUniqueName()
+        let pasteboard = ownPasteboard()
         defer { pasteboard.releaseGlobally() }
         let bitmap = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 40, pixelsHigh: 20, bitsPerSample: 8, samplesPerPixel: 4,
                                                    hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
@@ -294,6 +297,30 @@ final class CanvasTests: XCTestCase {
         pasteboard.setString("Birthdays:", forType: .string)
         XCTAssertTrue(bench.canvas.insert(from: pasteboard, at: nil))
         XCTAssertTrue(bench.state.selection.flatMap { bench.saved.text(of: .box($0)) } == "Birthdays:")
+    }
+
+    /// A border goes around things: they can still be clicked, and it is moved by its edge.
+    func testABorderIsDroppedAndMoved() throws {
+        var package = ProjectPackage()
+        let text = package.addText(at: CGPoint(x: 300, y: 300))
+        package.setText("Hello", of: .box(text))
+        let bench = Bench(package)
+        let border = PageObject(frame: CGRect(x: 0, y: 0, width: 400, height: 300),
+                                content: .border(Border(pieces: [.corner: TrimPiece(media: "a.pdf")], thickness: 0.1)))
+        let pasteboard = ownPasteboard()
+        defer { pasteboard.releaseGlobally() }
+        let library = ProjectPackage(project: Project(objects: [border]), media: ["a.pdf": Data([1])])
+        pasteboard.setData(try JSONEncoder().encode(XCTUnwrap(library.clipping(of: border.id))), forType: CanvasView.objectType)
+        // As when dragged from the art library, a picture of it comes along for other apps.
+        pasteboard.setData(Data([1]), forType: .pdf)
+        XCTAssertTrue(bench.canvas.registeredDraggedTypes.contains(CanvasView.objectType))
+        XCTAssertTrue(bench.canvas.insert(from: pasteboard, at: CGPoint(x: 300, y: 300)))
+        let id = try XCTUnwrap(bench.state.selection)
+        XCTAssertTrue(bench.saved[id]?.frame == CGRect(x: 100, y: 150, width: 400, height: 300))
+        try bench.click(CGPoint(x: 300, y: 300))
+        XCTAssertTrue(bench.state.selection == text)
+        try bench.drag(from: CGPoint(x: 110, y: 250), to: CGPoint(x: 117, y: 400), .command)
+        XCTAssertTrue(bench.saved[id]?.frame.origin != CGPoint(x: 100, y: 150))
     }
 
     func testPageFitsTheWindow() throws {

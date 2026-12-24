@@ -3,7 +3,8 @@ import Testing
 @testable import FanfoldKit
 
 /// A made-up collection: name, category, form, keywords and what follows an item's first 20 bytes.
-private func collection(_ items: [(name: String, category: Int, form: Int, keywords: [String], data: Data)]) -> Data {
+private func collection(_ items: [(name: String, category: Int, form: Int, keywords: [String], data: Data)], _ head: String = "GRHD",
+                        _ groups: String = "CTGR") -> Data {
     var names = Data(), keywords = Data(), records: [Old] = []
     for (index, item) in items.enumerated() {
         let words = Data(item.keywords.joined(separator: "\0").utf8) + Data(count: 2)
@@ -14,7 +15,7 @@ private func collection(_ items: [(name: String, category: Int, form: Int, keywo
     let categories = [(1000, "Animals"), (1010, "Birds"), (5000, "Food"), (9000, "Unused")]
     let table = categories.reduce(Old.long(categories.count)) { $0 + Old.long($1.0 | $1.0 << 16) + Data($1.1.utf8) + Data(count: 1) }
     return Old(name: "", children: [Old(name: "CONT", children: [
-        Old(name: "GRHD", data: Old.long(items.count, 0), children: records), Old(name: "CTGR", data: table), Old(name: "NAMS", data: names),
+        Old(name: head, data: Old.long(items.count, 0), children: records), Old(name: groups, data: table), Old(name: "NAMS", data: names),
         Old(name: "GKWC", data: keywords),
     ])]).bytes()
 }
@@ -125,5 +126,33 @@ private func names(_ items: [ArtItem]) -> [String] { items.map(\.name) }
             broken[index] = 0xff
             _ = try? PrintShopCollection(broken)
         }
+    }
+}
+
+@Test func bordersAndLinesAreInTheLibraryToo() throws {
+    try withFolder { folder in
+        try write(collection([("Turkey", 1010, 0, [], square)]), folder, "a.grc")
+        #expect(try !ArtLibrary(folder).hasTrim)
+        let pieces = oldPieces(count: 7, mask: 0x49, mirrored: 0x49, size: (95, 95))
+        try write(collection([("Turkeys", 1010, 4, [], Data(count: 8) + pieces)], "BRHD", "CTBR"), folder, "b.brc")
+        let ends = oldPieces(count: 3, mask: 0x7, mirrored: 0x3, size: (54, 54))
+        try write(collection([("Turkey Line", 1010, 5, [], Data(count: 8) + ends)], "LNHD", "CTLN"), folder, "c.lnc")
+        let library = try ArtLibrary(folder)
+        #expect(library.hasTrim)
+        #expect(names(library.search("turkey", kind: .borders)) == ["Turkeys"] && names(library.search("", kind: .lines)) == ["Turkey Line"])
+        #expect(names(library.search("", kind: .drawings)) == ["Turkey"] && library.search("birds").count == 3)
+        for item in library.items where item.isTrim {
+            #expect(library.thumbnail(item, pixels: 40) != nil)
+            #expect(NSImage(data: try library.picture(item).data)?.size == CGSize(width: 200, height: 150))
+            // Dragged to a page, it is a border and not a picture of one.
+            var package = ProjectPackage()
+            let id = package.paste(try library.clipping(item), at: CGPoint(x: 300, y: 200))
+            #expect(package[id]?.frame.center == CGPoint(x: 300, y: 200))
+            let used = try #require(package[id]?.content.media)
+            #expect(used.count > 2 && used.allSatisfy { package.media[$0] != nil })
+        }
+        // They are copied with the rest.
+        try ArtLibrary.copy(from: [folder], to: folder.appending(path: "own"))
+        #expect(try ArtLibrary(folder.appending(path: "own")).hasTrim)
     }
 }

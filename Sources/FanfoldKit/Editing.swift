@@ -142,15 +142,16 @@ extension ProjectPackage {
 
     public func clipping(of id: UUID) -> Clipping? {
         guard let object = self[id] else { return nil }
-        guard case .picture(let picture) = object.content else { return Clipping(object: object, media: [:]) }
-        return Clipping(object: object, media: media.filter { $0.key == picture.media })
+        let used = object.content.media
+        return Clipping(object: object, media: media.filter { used.contains($0.key) })
     }
 
-    /// Adds a copy a little down and to the right, so it doesn't hide the original.
-    public mutating func paste(_ clipping: Clipping, on panel: Panel = .front) -> UUID {
+    /// Adds a copy a little down and to the right, so it doesn't hide the original, or puts it where it is dropped.
+    public mutating func paste(_ clipping: Clipping, at center: CGPoint? = nil, on panel: Panel = .front) -> UUID {
         var object = clipping.object
         object.id = UUID()
         object.panel = panel
+        if let center { object.frame = CGRect(center: center, size: object.frame.size) }
         // It may come from a bigger page.
         let page = CGRect(origin: .zero, size: project.size(of: panel))
         if !page.intersects(object.frame.insetBy(dx: min(12, object.frame.width / 3), dy: min(12, object.frame.height / 3))) {

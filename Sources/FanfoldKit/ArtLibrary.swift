@@ -7,7 +7,10 @@ public struct ArtItem: Identifiable, Hashable, Sendable {
     public let name: String
     public let category: Int
     public let keywords: [String]
-    public let isPhoto: Bool
+    public let kind: ArtLibrary.Kind
+    public var isPhoto: Bool { kind == .photos }
+    /// A border or line, not a picture.
+    public var isTrim: Bool { kind == .borders || kind == .lines }
     /// Where it is in the library's files.
     fileprivate let file: Int
     fileprivate let start: Int
@@ -38,10 +41,11 @@ public final class ArtLibrary: Sendable {
         public var recoverySuggestion: String? { "Choose The Print Shop 2 itself, its art CD, or a folder that has them." }
     }
 
-    public enum Kind: Sendable { case all, drawings, photos }
+    public enum Kind: Sendable { case all, drawings, photos, borders, lines }
 
     /// Drawings are 8 inches wide in the old app; new ones go on the page at about this scale, and their lines are as thick as they would be then.
     static let usualScale = 0.35
+    static let sampleArea = CGRect(x: 0, y: 0, width: 200, height: 150)
 
     /// By name.
     public let items: [ArtItem]
@@ -51,12 +55,14 @@ public final class ArtLibrary: Sendable {
     /// The photos of the art CD, by their path in lower case.
     private let photos: [String: URL]
     public var hasPhotos: Bool { !photos.isEmpty }
+    /// A copy made before Fanfold had borders lacks them.
+    public var hasTrim: Bool { items.contains(where: \.isTrim) }
 
     public static let folder = URL.applicationSupportDirectory.appending(path: "Fanfold/Art", directoryHint: .isDirectory)
 
     static func collections(in folder: URL) -> [URL] {
         let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL } ?? []
-        return files.filter { $0.pathExtension.lowercased() == "grc" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+        return files.filter { ["grc", "brc", "lnc"].contains($0.pathExtension.lowercased()) }.sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
     /// The art CD's folder of photos: `PHOTOS2` there, `Photos` in our folder.
@@ -111,10 +117,11 @@ public final class ArtLibrary: Sendable {
             guard let (data, collection) = result else { continue }
             names.merge(collection.categories) { first, _ in first }
             let prefix = source.deletingPathExtension().lastPathComponent
+            let trim = ["brc": Kind.borders, "lnc": .lines][source.pathExtension.lowercased()]
             for item in collection.items {
                 let category = [item.category / 100 * 100, item.category].compactMap { collection.categories[$0] }
                 items.append(ArtItem(id: "\(prefix)/\(item.number)/\(item.form)/\(item.start)", name: item.name, category: item.category,
-                                     keywords: item.keywords, isPhoto: item.isPhoto, file: files.count, start: item.start, length: item.length,
+                                     keywords: item.keywords, kind: trim ?? (item.isPhoto ? .photos : .drawings), file: files.count, start: item.start, length: item.length,
                                      nameWords: Self.words(item.name), words: Self.words(([item.name] + category + item.keywords).joined(separator: " "))))
             }
             files.append(data)
@@ -150,7 +157,7 @@ public final class ArtLibrary: Sendable {
         let isGroup = category.map { $0 % 100 == 0 } ?? false
         let found = items.filter { item in
             if let category, isGroup ? item.category / 100 * 100 != category : item.category != category { return false }
-            if kind != .all, item.isPhoto != (kind == .photos) { return false }
+            if kind != .all, item.kind != kind { return false }
             return typed.allSatisfy { item.words.contains($0) }
         }
         guard !typed.isEmpty else { return found }
@@ -161,6 +168,23 @@ public final class ArtLibrary: Sendable {
     private func data(_ item: ArtItem) throws -> Bytes {
         let file = files[item.file], start = file.startIndex + item.start
         return Bytes(Array(file[start..<(start + item.length)]))
+    }
+
+    /// What to put on a page for a border or line.
+    public func decoration(_ item: ArtItem) throws -> Decoration {
+        try PrintShopBorder(data(item), at: PrintShopBorder.inCollection).decoration(isLine: item.kind == .lines)
+    }
+
+    /// A small border or a short line, to drag to a page.
+    public func clipping(_ item: ArtItem) throws -> Clipping {
+        let decoration = try decoration(item), isLine = item.kind == .lines
+        return Clipping(object: PageObject(frame: CGRect(x: 0, y: isLine ? 60 : 0, width: 200, height: isLine ? 30 : 150), content: decoration.content),
+                        media: decoration.media)
+    }
+
+    private func sample(_ item: ArtItem) throws -> ProjectPackage {
+        let clipping = try clipping(item)
+        return ProjectPackage(project: Project(objects: [clipping.object]), media: clipping.media)
     }
 
     /// Whether only the small preview of a photo is here, which prints blurry.
@@ -185,6 +209,7 @@ public final class ArtLibrary: Sendable {
             if let file = photoFile(item) { return (try Data(contentsOf: file), fileType(item)) }
             return (Data(try PrintShopCollection.photo(data).preview.bytes), "jpg")
         }
+        if item.isTrim { return (PageRenderer(try sample(item)).pdf(of: Self.sampleArea), "pdf") }
         return (try PrintShopArt(data.slice(36, data.count - 36)).pdf(scale: Self.usualScale), "pdf")
     }
 
@@ -197,6 +222,7 @@ public final class ArtLibrary: Sendable {
                 return CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true,
                                                                       kCGImageSourceThumbnailMaxPixelSize: pixels] as CFDictionary)
             }
+            if item.isTrim { return PageRenderer(try sample(item)).image(of: Self.sampleArea, scale: Double(pixels) / Self.sampleArea.width) }
             let art = try PrintShopArt(data.slice(36, data.count - 36)), scale = Double(pixels) / max(art.size.width, art.size.height)
             guard let space = CGColorSpace(name: CGColorSpace.sRGB),
                   let context = CGContext(data: nil, width: max(Int(art.size.width * scale), 1), height: max(Int(art.size.height * scale), 1),
