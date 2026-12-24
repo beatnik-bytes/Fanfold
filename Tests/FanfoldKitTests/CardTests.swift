@@ -172,3 +172,49 @@ private func near(_ a: CGPoint, _ b: CGPoint) -> Bool { hypot(a.x - b.x, a.y - b
     let a = actual.bounds(for: page), b = wanted.bounds(for: plan)
     #expect(abs(a.midX - b.midX) < 1 && abs(a.midY - b.midY) < 1, "\(a) in place of \(b)")
 }
+
+@MainActor private func duplex(of operation: NSPrintOperation) -> Int {
+    var duplex = PMDuplexMode()
+    PMGetDuplex(PMPrintSettings(operation.printInfo.pmPrintSettings()), &duplex)
+    return Int(duplex)
+}
+
+/// For printers that can't turn the paper over: each side is a job of its own, and the second can be turned around.
+@MainActor @Test(arguments: [Project.Orientation.tall, .wide], [false, true]) func aSideIsPrintedAlone(_ orientation: Project.Orientation, _ isTurned: Bool) throws {
+    let package = ProjectPackage(project: .card(.half, orientation: orientation, greeting: .getWell))
+    let url = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).pdf")
+    defer { try? FileManager.default.removeItem(at: url) }
+    let info = Printing.operation(for: package, title: "Test", side: 0).printInfo
+    info.dictionary()[NSPrintInfo.AttributeKey.copies] = 3
+    let kept = Printing.operation(for: package, title: "Test", info: info, side: 1)
+    #expect(kept.printInfo.dictionary()[NSPrintInfo.AttributeKey.copies] as? Int == 3)
+
+    info.dictionary()[NSPrintInfo.AttributeKey.copies] = 1
+    info.jobDisposition = .save
+    info.dictionary()[NSPrintInfo.AttributeKey.jobSavingURL] = url
+    let operation = Printing.operation(for: package, title: "Test", info: info, side: 1, isTurned: isTurned)
+    #expect(duplex(of: operation) == kPMDuplexNone)
+    try #require(operation.printInfo.jobDisposition == .save)   // never to a real printer
+    operation.showsPrintPanel = false
+    operation.showsProgressPanel = false
+    #expect(operation.run())
+    let printed = try #require(PDFDocument(url: url)), expected = try #require(PDFDocument(data: PageRenderer(package).pdf()))
+    #expect(printed.pageCount == 1)
+    let words = "Hoping you feel better"
+    let actual = try #require(printed.findString(words, withOptions: []).first), wanted = try #require(expected.findString(words, withOptions: []).first)
+    let page = try #require(actual.pages.first), plan = try #require(wanted.pages.first)
+    guard page.rotation == 0 else { return }
+    let a = actual.bounds(for: page), b = wanted.bounds(for: plan), size = package.project.sheetSize
+    let place = isTurned ? CGPoint(x: size.width - b.midX, y: size.height - b.midY) : CGPoint(x: b.midX, y: b.midY)
+    #expect(abs(a.midX - place.x) < 1 && abs(a.midY - place.y) < 1, "\(a), not around \(place)")
+}
+
+/// Its sheets are taped side by side, so none may be on another's back.
+@MainActor @Test func aBannerIsPrintedOnOneSide() {
+    let package = ProjectPackage(project: Project(kind: .banner, orientation: .wide))
+    #expect(package.project.sheets.count > 1)
+    let info = NSPrintInfo()
+    PMSetDuplex(PMPrintSettings(info.pmPrintSettings()), PMDuplexMode(kPMDuplexTumble))
+    info.updateFromPMPrintSettings()
+    #expect(duplex(of: Printing.operation(for: package, title: "Test", info: info)) == kPMDuplexNone)
+}

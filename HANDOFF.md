@@ -1,13 +1,16 @@
 # Handoff (2026-12-24)
 
-**Status:** Cards, banners, headlines in shapes, and the old app's borders and lines work in the app and in tests. A quarter-fold card with a border printed and folded successfully (2026-12-24); banners and calendars not tried on paper yet.
+**Status:** Cards, banners, headlines in shapes, and the old app's borders and lines work in the app and in tests. Quarter-fold and half-fold cards printed and folded successfully (2026-12-24); banners and calendars not tried on paper yet.
 
 ## Now
+- In progress: backgrounds and drawn shapes (first of the user's agreed list, see Next).
+- `build/Fanfold.app` is older than the sources: run `./build.sh` once the user has quit the app.
 - Nothing running. The folder is still `Printshop` (as in mac-build-kit's `projects.txt`); only the app is called Fanfold.
 
 ## Done lately
-- App icon: `Resources/Fanfold.icon`, drawn by `research/make_icon.py`, compiled by `build-config.sh`. Built and tested in a separate copy;
-  `build/Fanfold.app` gets it at the next `./build.sh` (the user was using that app).
+- One Side at a Time printing for half-fold cards (`TwoSidedPrinting.swift`), the inside turned by default; banners no longer ask for two-sided
+  printing (its test fails on the commit before).
+- App icon: `Resources/Fanfold.icon`, drawn by `research/make_icon.py`, compiled by `build-config.sh`.
 - 33315fb M7a: borders and lines (`Border.swift`, `PrintShopBorder.swift`) in the art library, on the page and in imports; document format version 5.
 - 56d560a M5: banners across or down, tiled with overlap and cut marks (`Banner.swift`); the old bulletin-board banner imports on its three sheets again.
 - 353ecc4 M4: greeting cards (`Imposition.swift`: panels, folds, sheets), headlines in 16 shapes (`Headline.swift`), View > Printed Sheets,
@@ -17,10 +20,13 @@
   days, line and outline thickness; document format version 3.
 
 ## Next
-1. Fix what the user finds on paper.
-2. M7b: the 5,051 ready-made designs. Most open already; see PRD section 5 for what they lack. Start with the page's background and `PANL`, and
-   measure with `fanfold-tool check-designs FOLDER OUT [WORD]` (its worst 60 as pictures; build it with `-c release`).
-3. M6: dot matrix and retro mode.
+Agreed with the user 2026-12-24, in this order:
+1. Backgrounds (colors, blends, pictures) and drawn shapes, on the page and in imports.
+2. M7b: the 5,051 ready-made designs and a chooser (PRD section 5 for what they lack; measure with `fanfold-tool check-designs`, `-c release`).
+3. Align, group, snap to guides.
+4. Quotes and verses.
+5. Year and week calendars.
+Later: M6, dot matrix and retro mode. Fix what the user finds on paper first.
 
 ## Open leads
 - Dragging from the art panel to the page is only tested in parts (what is dragged, and what the page does with it), not with a real mouse.
@@ -44,7 +50,8 @@
 - mac-build-kit's README project table has no row for this project (that file has the user's uncommitted edits).
 
 ## Waiting on the user
-- The quarter-fold card printed and folded right (2026-12-24). Now trying the half-fold: does it fold right, and does the half-fold's inside come out the right way up on the back?
+- Quarter-fold and half-fold cards both print right (2026-12-24, the half-fold on the Dell, a side at a time with the inside turned, now the
+  default). Not tried: the other half-fold direction (the one tried seems to have been wide), and the Epson.
 - Print a short banner: do the taped seams line up?
 - Does dragging art onto the page work, and is the startup disk's space (20 GB free on 2026-12-23) a problem?
 - Drag a border onto the page. The working app has not been driven since borders were added

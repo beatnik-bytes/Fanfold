@@ -123,6 +123,13 @@ struct Editor {
     func zoom(by factor: Double) { state.zoom = min(max(state.shownZoom * factor, 0.1), 8) }
 
     func print() {
+        if package.wrappedValue.project.isTwoSided {
+            switch TwoSidedPrinting.ask() {
+            case .oneAtATime: return TwoSidedPrinting.printOneAtATime(package.wrappedValue, title: title)
+            case .cancel: return
+            case .together: break
+            }
+        }
         let operation = Printing.operation(for: package.wrappedValue, title: title)
         if let window = NSApp.keyWindow {
             operation.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)

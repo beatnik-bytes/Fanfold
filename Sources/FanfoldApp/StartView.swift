@@ -183,8 +183,8 @@ struct SheetPreview: View {
         }
         return switch (project.fold, project.orientation) {
         case (.half, _):
-            "Print on both sides, turning on the short edge. If your printer prints one side only, print page 1, put the sheet back in, "
-                + "and print page 2. Then fold on the dashed line with the front outside."
+            "One sheet, printed on both sides. If your printer can't turn the paper over, choose One Side at a Time when you print. "
+                + "Then fold on the dashed line with the front outside."
         case (_, .tall): "Hold the print toward you. Fold the top half back and down, then the left half back, behind the front."
         case (_, .wide): "Hold the print toward you. Fold the left half back, then the top half back and down, behind the front."
         }

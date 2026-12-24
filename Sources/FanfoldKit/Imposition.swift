@@ -26,6 +26,9 @@ public struct Placement: Equatable, Sendable {
 extension Project {
     public var panels: [Panel] { kind == .card ? Panel.allCases : [.front] }
 
+    /// Whether its sheets are the two sides of one piece of paper.
+    public var isTwoSided: Bool { kind == .card && fold == .half }
+
     /// The space to design in.
     public func size(of panel: Panel) -> CGSize {
         if kind == .banner { return bannerSize }
