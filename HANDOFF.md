@@ -4,7 +4,6 @@
 
 ## Now
 - Step 2 of the list below is next; its biggest gap is photos that designs only name.
-- `build/Fanfold.app` is older than the sources: run `./build.sh` once the user has quit the app.
 - Nothing running. The folder is still `Printshop` (as in mac-build-kit's `projects.txt`); only the app is called Fanfold.
 
 ## Done lately
