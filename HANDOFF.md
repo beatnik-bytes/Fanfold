@@ -6,11 +6,11 @@
 - Nothing running. The folder is still `Printshop` (as in mac-build-kit's `projects.txt`); only the app is called Fanfold.
 
 ## Done lately
-- M7a: borders and lines (`Border.swift`, `PrintShopBorder.swift`) in the art library, on the page and in imports; document format version 5.
+- 33315fb M7a: borders and lines (`Border.swift`, `PrintShopBorder.swift`) in the art library, on the page and in imports; document format version 5.
 - 56d560a M5: banners across or down, tiled with overlap and cut marks (`Banner.swift`); the old bulletin-board banner imports on its three sheets again.
 - 353ecc4 M4: greeting cards (`Imposition.swift`: panels, folds, sheets), headlines in 16 shapes (`Headline.swift`), View > Printed Sheets,
   document format version 4. October 2008's headline matches its PDF.
-- 85de9aa M3: art library; its art is a copy in `~/Library/Application Support/Fanfold/Art` (711 MB, not in git or the DMG).
+- 85de9aa M3: art library; its art is a copy in `~/Library/Application Support/Fanfold/Art` (712 MB with borders, not in git or the DMG).
 - cfa09f0 M2: `.psf` import (File > Import, the start sheet, `fanfold-tool import`), text with mixed looks, six-week grids, writing in neighboring
   days, line and outline thickness; document format version 3.
 
@@ -44,7 +44,9 @@
 ## Waiting on the user
 - Print a quarter-fold and a half-fold card: do they fold right, and does the half-fold's inside come out the right way up on the back?
 - Print a short banner: do the taped seams line up?
-- Does dragging art onto the page work, and is the startup disk's space (about 4.6 GB free after the copy) a problem?
+- Does dragging art onto the page work, and is the startup disk's space (20 GB free on 2026-12-23) a problem?
+- Try a border: Insert > Border…, double-click one; then drag another onto the page. The working app has not been driven since borders were added
+  (the Mac was locked): run `research/drive_app.sh OUT` when it is unlocked.
 - Import a few old calendars: is anything wrong or missing? (Projects imported before 2026-12-23 need importing again, for their clip art and headlines.)
 - Print a calendar on both printers: is it in place, and is anything cut off at the edges?
 - Whether to rename the project folder to `Fanfold` too (also `projects.txt`; best done between sessions).
