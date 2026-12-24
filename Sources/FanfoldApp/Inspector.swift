@@ -38,7 +38,7 @@ private struct PageControls: View {
     private func inches(_ points: CGFloat) -> String { Double(points / 72).formatted(.number.precision(.fractionLength(0...2))) }
 
     var body: some View {
-        Section(project.kind == .card ? "Card" : "Page") {
+        Section(project.kind == .card ? "Card" : project.kind == .banner ? "Banner" : "Page") {
             Picker("Paper", selection: Binding { project.paper } set: { project.setSheet(paper: $0) }) {
                 ForEach(Project.Paper.allCases, id: \.self) { Text($0.label) }
             }
@@ -49,14 +49,19 @@ private struct PageControls: View {
                 }
                 .pickerStyle(.segmented)
             }
-            Picker(project.kind == .card ? "Shape" : "Orientation",
+            if let length = project.length {
+                Stepper(value: Binding { length } set: { project.setSheet(length: $0) }, in: 1...Project.longest) {
+                    LabeledContent("Length", value: length == 1 ? "1 sheet" : "\(length) sheets")
+                }
+            }
+            Picker(project.kind == .card ? "Shape" : project.kind == .banner ? "Direction" : "Orientation",
                    selection: Binding { project.orientation } set: { project.setSheet(orientation: $0) }) {
-                ForEach(Project.Orientation.allCases, id: \.self) { Text($0.label) }
+                ForEach(Project.Orientation.allCases, id: \.self) { Text(project.kind == .banner ? ($0 == .wide ? "Across" : "Down") : $0.label) }
             }
             .pickerStyle(.segmented)
-            if project.kind == .card {
+            if project.kind == .card || project.kind == .banner {
                 let size = project.size(of: .front)
-                LabeledContent("Folded size", value: "\(inches(size.width)) × \(inches(size.height)) in")
+                LabeledContent(project.kind == .card ? "Folded size" : "Size", value: "\(inches(size.width)) × \(inches(size.height)) in")
             }
         }
         Section {

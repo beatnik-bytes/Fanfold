@@ -1,5 +1,6 @@
 import AppKit
 import FanfoldKit
+import SwiftUI
 import XCTest
 @testable import FanfoldApp
 
@@ -111,6 +112,21 @@ final class CanvasTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(bench.saved[added.id]).frame.midX, 153)
         try bench.key("\t", code: 48)
         XCTAssertEqual(bench.state.selection, inside.id)
+    }
+
+    func testSheetsAreOnlyForCardsAndBanners() throws {
+        for (project, hasSheets) in [(Project(), false), (.banner("Hi"), true), (.card(), true)] {
+            let state = EditorState()
+            var package = ProjectPackage(project: project)
+            let editor = Editor(package: Binding { package } set: { package = $0 }, state: state, title: "Test")
+            editor.show(nil)
+            XCTAssertEqual(state.showsSheets, hasSheets)
+            // Something new goes on the page, and the page is shown.
+            editor.addText()
+            XCTAssertFalse(state.showsSheets)
+            editor.show(.back)
+            XCTAssertEqual(state.panel, project.kind == .card ? .back : .front)
+        }
     }
 
     func testTypingAHeadline() throws {

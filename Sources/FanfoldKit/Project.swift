@@ -30,27 +30,32 @@ public struct Project: Codable, Equatable, Sendable {
     public var orientation: Orientation
     /// Only cards have one.
     public var fold: Fold?
+    /// How many sheets a banner is long. Only banners have one.
+    public var length: Int?
     /// Back to front, those of all panels together.
     public var objects: [PageObject]
 
     /// Half an inch: more than laser and inkjet printers leave blank.
     public static let margin: CGFloat = 36
 
-    public init(kind: Kind = .sign, paper: Paper = .letter, orientation: Orientation = .tall, fold: Fold? = nil, objects: [PageObject] = []) {
+    public init(kind: Kind = .sign, paper: Paper = .letter, orientation: Orientation = .tall, fold: Fold? = nil, length: Int? = nil,
+                objects: [PageObject] = []) {
         self.kind = kind
         self.paper = paper
         self.orientation = orientation
         self.fold = fold ?? (kind == .card ? .quarter : nil)
+        self.length = length ?? (kind == .banner ? 3 : nil)
         self.objects = objects
     }
 
-    /// Version 1 had no objects, and versions before 4 no fold.
+    /// Version 1 had no objects, and versions before 4 no fold or length.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         kind = try container.decode(Kind.self, forKey: .kind)
         paper = try container.decode(Paper.self, forKey: .paper)
         orientation = try container.decode(Orientation.self, forKey: .orientation)
         fold = try container.decodeIfPresent(Fold.self, forKey: .fold) ?? (kind == .card ? .quarter : nil)
+        length = try container.decodeIfPresent(Int.self, forKey: .length).map { min(max($0, 1), Self.longest) } ?? (kind == .banner ? 3 : nil)
         objects = try container.decodeIfPresent([PageObject].self, forKey: .objects) ?? []
     }
 
@@ -71,19 +76,26 @@ public struct Project: Codable, Equatable, Sendable {
         objects.contains { if case .calendar = $0.content { true } else { false } }
     }
 
-    /// Changes the sheet and keeps the layout: calendars stretch with the page, other objects keep their size and shape
+    /// Changes the sheet and keeps the layout: calendars, and a banner's headlines, stretch with the page; other objects keep their size and shape
     /// (smaller only if they would not fit) and their place on it.
-    public mutating func setSheet(paper: Paper? = nil, orientation: Orientation? = nil, fold: Fold? = nil) {
+    public mutating func setSheet(paper: Paper? = nil, orientation: Orientation? = nil, fold: Fold? = nil, length: Int? = nil) {
         let before = self
         self.paper = paper ?? self.paper
         self.orientation = orientation ?? self.orientation
         if kind == .card { self.fold = fold ?? self.fold }
+        if kind == .banner, let length { self.length = min(max(length, 1), Self.longest) }
         for index in objects.indices {
             let old = before.size(of: objects[index].panel), new = size(of: objects[index].panel)
             guard new != old else { continue }
             let (x, y) = (new.width / old.width, new.height / old.height)
             let frame = objects[index].frame
-            if case .calendar = objects[index].content {
+            let stretches = switch objects[index].content {
+            case .calendar: true
+            // Not when the banner is turned, which would squeeze the words flat.
+            case .headline: kind == .banner && before.orientation == self.orientation
+            default: false
+            }
+            if stretches {
                 objects[index].frame = CGRect(x: frame.minX * x, y: frame.minY * y, width: frame.width * x, height: frame.height * y)
             } else {
                 let scale = min(1, new.width / frame.width, new.height / frame.height)

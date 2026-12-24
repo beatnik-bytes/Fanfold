@@ -49,9 +49,10 @@ struct Editor {
 
     var selected: PageObject? { state.selection.flatMap { package.wrappedValue[$0] } }
 
-    /// Only cards have more than a front.
+    /// Only cards have more than a front, and only cards and banners need a look at their sheets.
     func show(_ panel: Panel?) {
-        guard package.wrappedValue.project.kind == .card else { return NSSound.beep() }
+        let project = package.wrappedValue.project
+        guard panel.map(project.panels.contains) ?? (project.kind == .card || project.kind == .banner) else { return NSSound.beep() }
         state.show(panel)
     }
 
@@ -161,7 +162,7 @@ struct EditorCommands: Commands {
             EditorItem("Front") { $0.show(.front) }.keyboardShortcut("1", modifiers: [.command, .option])
             EditorItem("Inside") { $0.show(.inside) }.keyboardShortcut("2", modifiers: [.command, .option])
             EditorItem("Back") { $0.show(.back) }.keyboardShortcut("3", modifiers: [.command, .option])
-            EditorItem("Printed Sheet") { $0.show(nil) }.keyboardShortcut("4", modifiers: [.command, .option])
+            EditorItem("Printed Sheets") { $0.show(nil) }.keyboardShortcut("4", modifiers: [.command, .option])
             Divider()
             EditorItem("Zoom In") { $0.zoom(by: 1.25) }.keyboardShortcut("+")
             EditorItem("Zoom Out") { $0.zoom(by: 0.8) }.keyboardShortcut("-")

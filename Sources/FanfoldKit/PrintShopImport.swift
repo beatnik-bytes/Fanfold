@@ -51,7 +51,7 @@ private struct Reader {
     var drawings: [Drawing: String] = [:]
     var missingFonts: Set<String> = []
     var otherParts: Set<String> = []
-    var isShrunk = false
+    var isBanner = false
 
     init(_ file: PrintShopRecord) throws {
         self.file = file
@@ -66,7 +66,7 @@ private struct Reader {
         if !missingFonts.isEmpty {
             notes.append("Not on this Mac, so Helvetica is used instead: " + missingFonts.sorted().joined(separator: ", ") + ".")
         }
-        if isShrunk { notes.append("It was made for several sheets and was shrunk to fit one. Fanfold can’t print banners yet.") }
+        if isBanner { notes.append("It is a little smaller than it was, so that its sheets can overlap where they are taped together.") }
         if !otherParts.isEmpty { notes.append("Left out or simplified: " + otherParts.sorted().joined(separator: ", ") + ".") }
         return notes
     }
@@ -96,11 +96,16 @@ private struct Reader {
         let sheet = package.project.sheetSize
         let all = try objects.map { try PrintShopPlace($0).bounds }.reduce(CGRect.null) { $0.union($1) }
         if !all.isNull, all.width > sheet.width * 1.5 || all.height > sheet.height * 1.5 {
-            isShrunk = true
-            let room = CGRect(origin: .zero, size: sheet).insetBy(dx: Project.margin, dy: Project.margin)
+            isBanner = true
+            let isAcross = all.width / sheet.width > all.height / sheet.height
+            package.project = Project(kind: .banner, paper: package.project.paper, orientation: isAcross ? .wide : .tall)
+            // As many sheets as it had.
+            let along = isAcross ? all.width : all.height
+            package.project.length = min(max(Int((along / package.project.paper.size.height - 0.1).rounded(.up)), 2), Project.longest)
+            let room = CGRect(origin: .zero, size: package.project.size(of: .front))
             let scale = min(room.width / all.width, room.height / all.height)
             toPage = CGAffineTransform(translationX: -all.midX, y: -all.midY).concatenating(CGAffineTransform(scaleX: scale, y: scale))
-                .concatenating(CGAffineTransform(translationX: sheet.width / 2, y: sheet.height / 2))
+                .concatenating(CGAffineTransform(translationX: room.midX, y: room.midY))
         }
     }
 
@@ -144,7 +149,7 @@ private struct Reader {
 
     private mutating func family(_ name: String) -> String {
         if name.isEmpty { return "Helvetica" }
-        if NSFont(descriptor: NSFontDescriptor(fontAttributes: [.family: name]), size: 12)?.familyName == name { return name }
+        if TextLayout.hasFamily(name) { return name }
         missingFonts.insert(name)
         return "Helvetica"
     }
@@ -285,7 +290,7 @@ private struct Reader {
             // A day whose text was deleted, or that has only a picture, has no text here.
             guard cell["VIEW"] == nil, try cell.data.long(8) > 0 else { continue }
             let rtf = try cell.data.slice(12, try cell.data.long(8))
-            guard let text = NSAttributedString(rtf: Data(rtf.bytes), documentAttributes: nil) else {
+            guard let text = TextLayout.withFonts({ NSAttributedString(rtf: Data(rtf.bytes), documentAttributes: nil) }) else {
                 throw PrintShopRecord.Failure.damaged("text of day \(index)")
             }
             let styled = styled(text, scale: scale)

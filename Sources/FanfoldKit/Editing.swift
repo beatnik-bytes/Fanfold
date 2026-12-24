@@ -96,27 +96,34 @@ extension ProjectPackage {
     }
 
     public mutating func addText(at center: CGPoint? = nil, on panel: Panel = .front) -> UUID {
+        // A banner is read from across the room.
+        let scale = project.kind == .banner ? 3.0 : 1
         let object = PageObject(panel: panel, frame: CGRect(center: center ?? project.middle(of: panel),
-                                                            size: CGSize(width: min(240, project.room(on: panel) * 0.8), height: 44)),
-                                content: .text(TextBox(style: TextStyle(size: 24, alignment: .center), vertical: .middle)))
+                                                            size: CGSize(width: min(240 * scale, project.room(on: panel) * 0.8), height: 44 * scale)),
+                                content: .text(TextBox(style: TextStyle(size: 24 * scale, alignment: .center), vertical: .middle)))
         project.objects.append(object)
         return object.id
     }
 
     public mutating func addHeadline(_ headline: Headline = Headline(), at center: CGPoint? = nil, on panel: Panel = .front) -> UUID {
-        let width = project.room(on: panel) * 0.75, middle = project.middle(of: panel)
-        let object = PageObject(panel: panel, frame: CGRect(center: center ?? CGPoint(x: middle.x, y: project.size(of: panel).height / 4),
+        let page = project.size(of: panel), middle = project.middle(of: panel)
+        let width = min(project.room(on: panel) * 0.75, page.height * 0.8 / 0.23)
+        let object = PageObject(panel: panel, frame: CGRect(center: center ?? CGPoint(x: middle.x, y: project.kind == .banner ? middle.y : page.height / 4),
                                                             size: CGSize(width: width, height: width * 0.23)),
                                 content: .headline(headline))
         project.objects.append(object)
         return object.id
     }
 
-    /// Adds a picture no wider or taller than a third of the page, or half of a card's. Nothing happens if the data isn't a picture.
+    /// Adds a picture no wider or taller than a third of the page, half of a card's, or most of a banner's narrow side. Nothing happens if the data isn't a picture.
     public mutating func addPicture(_ data: Data, type: String, at center: CGPoint? = nil, on panel: Panel = .front) -> UUID? {
         guard let size = PictureCache.size(of: data) else { return nil }
         let page = CGSize(width: project.room(on: panel), height: project.size(of: panel).height), part = project.kind == .card ? 0.5 : 1.0 / 3
-        let scale = min(1, page.width * part / size.width, page.height * part / size.height)
+        let most = project.kind == .banner ? CGSize(width: min(page.width, page.height) * 0.8, height: min(page.width, page.height) * 0.8)
+            : CGSize(width: page.width * part, height: page.height * part)
+        // Drawings can grow without harm, and on a banner they should.
+        let limit = project.kind == .banner && type.lowercased() == "pdf" ? 10.0 : 1
+        let scale = min(limit, most.width / size.width, most.height / size.height)
         let name = addMedia(data, type: type)
         let object = PageObject(panel: panel, frame: CGRect(center: center ?? project.middle(of: panel),
                                                             size: CGSize(width: size.width * scale, height: size.height * scale)),

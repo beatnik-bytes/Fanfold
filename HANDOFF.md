@@ -1,32 +1,34 @@
 # Handoff (2026-12-23)
 
-**Status:** M3 done: old projects import with their real clip art, and the old app's 17,174 drawings and photos are in a searchable art panel. Nothing tried on paper yet.
+**Status:** M4 and M5 done: greeting cards, banners, and headlines in shapes work in the app and in tests. Nothing tried on paper yet.
 
 ## Now
 - Nothing running. The folder is still `Printshop` (as in mac-build-kit's `projects.txt`); only the app is called Fanfold.
 
 ## Done lately
-- 85de9aa M3, second half: art library (`ArtLibrary.swift`, `ArtBrowser.swift`; toolbar button, Command-Shift-A). Its art is a copy in
-  `~/Library/Application Support/Fanfold/Art` (711 MB; made on this Mac by `fanfold-tool copy-art OLD-APP ART-CD`; others use Copy Art… in the
-  panel). Never part of the repository or the DMG. The collections hold only 200-pixel previews of photos; the photos are on the art CD.
-- 4943029 M3, first half: the clip-art format is solved (PRD section 5; `PrintShopArt.swift`), and importing uses it.
+- M5: banners across or down, tiled with overlap and cut marks (`Banner.swift`); the old bulletin-board banner imports on its three sheets again.
+- 353ecc4 M4: greeting cards (`Imposition.swift`: panels, folds, sheets), headlines in 16 shapes (`Headline.swift`), View > Printed Sheets,
+  document format version 4. October 2008's headline matches its PDF.
+- 85de9aa M3: art library; its art is a copy in `~/Library/Application Support/Fanfold/Art` (711 MB, not in git or the DMG).
 - cfa09f0 M2: `.psf` import (File > Import, the start sheet, `fanfold-tool import`), text with mixed looks, six-week grids, writing in neighboring
   days, line and outline thickness; document format version 3.
 - 393f2a6 M1: month calendars, editor, printing, PDF export.
 
 ## Next
-1. Fix what the user finds in M1 and M2.
-2. M4: headline shapes and stretching, then cards.
+1. Fix what the user finds on paper.
+2. M6: dot matrix and retro mode, or M7: borders, backgrounds, ready-made designs (the start's greetings are only words now).
 
 ## Open leads
 - Dragging from the art panel to the page is only tested in parts (what is dragged, and what the page does with it), not with a real mouse.
 - Borders and lines (`.brc`, `.lnc`) are wrapped differently and not decoded.
 - Checks: `swift test` (Swift Testing for the library, XCTest for the canvas: Swift Testing's runner can quit with success partway when AppKit
   events stop the main run loop, so `run_tests` checks that both finished). `research/drive_app.sh OUT` works the real app from inside for
-  about 40 seconds (all passed 2026-12-23); the app must stay in front, or its command-key checks fail. `research/import_all.sh OUT` imports and draws all 45.
+  about a minute (all passed 2026-12-23); the Mac must be unlocked and the app in front, or its command-key checks fail. `DRIVE_ONLY=card` is shorter. `research/import_all.sh OUT` imports and draws all 45.
   `research/compare_pdf.swift` compares words with the old PDFs: October 2008 has them all, about 4 points from their old places.
-- Tests that hang at 0% CPU: threads asking macOS for a bold or italic font at the same moment sometimes never get an answer (2 of 12 runs).
-  `TextLayout.font` now asks one at a time and remembers (30 of 30 runs pass); `research/repeat_tests.sh` counts hangs.
+- macOS's font service, asked by several threads at once, sometimes never answers, or says an installed font is missing. All lookups go through
+  `TextLayout.withFonts` or `hasFamily`, never `NSFont` directly. `research/repeat_tests.sh` counts failures and hangs under load.
+- `testPartsOfACard` failed once, while other tests and the app ran, and then passed 80 of 80; the reason is unknown.
+- `research/test.sh` runs both test sets at once; `research/mutate.py` breaks the sources one way at a time to see whether tests notice.
 - Old-file scripts in `research/`: `psf.py` (tree, survey), `psf_story.py`, `psf_fonts.py`, `psf_objects.py`, `psf_calb.py`, `psf_heads.py`.
   Not handled: several looks inside one paragraph of a text box (no sample has it), drawn shapes, fancy borders.
 - NewZurica, the old calendars' font, is in `research/original/app/`; not installed here, so Helvetica is used, as in the 2008 PDF.
@@ -37,8 +39,10 @@
 - mac-build-kit's README project table has no row for this project (that file has the user's uncommitted edits).
 
 ## Waiting on the user
+- Print a quarter-fold and a half-fold card: do they fold right, and does the half-fold's inside come out the right way up on the back?
+- Print a short banner: do the taped seams line up?
 - Does dragging art onto the page work, and is the startup disk's space (about 4.6 GB free after the copy) a problem?
-- Import a few old calendars: is anything wrong or missing, apart from curved headlines? (Ones imported before the real clip art need importing again.)
+- Import a few old calendars: is anything wrong or missing? (Projects imported before 2026-12-23 need importing again, for their clip art and headlines.)
 - Print a calendar on both printers: is it in place, and is anything cut off at the edges?
 - Whether to rename the project folder to `Fanfold` too (also `projects.txt`; best done between sessions).
 - An app icon, or a wish for one.

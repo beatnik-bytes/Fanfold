@@ -32,16 +32,20 @@ struct EditorView: View {
                     .inspectorColumnWidth(min: 250, ideal: 280)
             }
             .toolbar {
-                if package.project.kind == .card {
+                if package.project.kind == .card || package.project.kind == .banner {
                     ToolbarItem(placement: .principal) {
-                        Picker("Part of the card", selection: Binding { state.showsSheets ? nil : state.panel } set: { state.show($0) }) {
-                            Text("Front").tag(Panel?.some(.front))
-                            Text("Inside").tag(Panel?.some(.inside))
-                            Text("Back").tag(Panel?.some(.back))
-                            Text("Sheet").tag(Panel?.none)
+                        Picker("Part", selection: Binding { state.showsSheets ? nil : state.panel } set: { state.show($0) }) {
+                            if package.project.kind == .card {
+                                Text("Front").tag(Panel?.some(.front))
+                                Text("Inside").tag(Panel?.some(.inside))
+                                Text("Back").tag(Panel?.some(.back))
+                            } else {
+                                Text("Banner").tag(Panel?.some(.front))
+                            }
+                            Text("Sheets").tag(Panel?.none)
                         }
                         .pickerStyle(.segmented)
-                        .help("Show a part of the card, or the sheet as it is printed")
+                        .help("Show what you are making, or the sheets as they are printed")
                     }
                 }
                 ToolbarItem {

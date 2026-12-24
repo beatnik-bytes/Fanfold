@@ -11,8 +11,18 @@ public enum TextLayout {
     }
 
     /// Faces already found. The lock is also held while looking one up: when several threads ask macOS for a bold or italic face at the same
-    /// moment, its font service sometimes never answers any of them.
+    /// moment, its font service sometimes never answers any of them, or says that a font isn't there. So whatever looks for fonts does it here.
     private static let faces = OSAllocatedUnfairLock(uncheckedState: [Face: NSFont]())
+
+    static func withFonts<Result>(_ body: () throws -> Result) rethrows -> Result { try faces.withLockUnchecked { _ in try body() } }
+
+    /// Whether this Mac has a font family. A busy Mac sometimes gives another font for one it has, so the list of all fonts is asked too.
+    static func hasFamily(_ name: String) -> Bool { withFonts { isInstalled(name) } }
+
+    private static func isInstalled(_ name: String) -> Bool {
+        if NSFont(descriptor: NSFontDescriptor(fontAttributes: [.family: name]), size: 12)?.familyName == name { return true }
+        return (CTFontManagerCopyAvailableFontFamilyNames() as? [String] ?? []).contains(name)
+    }
 
     public static func font(_ style: TextStyle, scale: Double = 1) -> NSFont {
         let size = style.size * scale
@@ -26,7 +36,8 @@ public enum TextLayout {
             // A family may have no bold or italic: then its plain face; and a Mac may not have the family at all.
             guard let font = NSFont(descriptor: plain.withSymbolicTraits(traits), size: size) ?? NSFont(descriptor: plain, size: size)
             else { return .systemFont(ofSize: size) }
-            faces[face] = font
+            // Not remembered if it is another font by mistake, so that the next look can be right.
+            if font.familyName == style.family || !isInstalled(style.family) { faces[face] = font }
             return font
         }
     }

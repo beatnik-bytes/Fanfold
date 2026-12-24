@@ -10,6 +10,7 @@ let usage = """
            fanfold-tool copy-art OLD-APP ART-CD     (into Fanfold's own folder, for its art library)
            fanfold-tool new-calendar YEAR MONTH OUT.fanfold
            fanfold-tool new-card quarter|half tall|wide GREETING OUT.fanfold
+           fanfold-tool new-banner wide|tall WORDS OUT.fanfold
 
     """
 
@@ -75,6 +76,10 @@ do {
               let greeting = Greeting(rawValue: arguments[3]) else { fallthrough }
         try ProjectPackage(project: .card(fold, orientation: orientation, greeting: greeting)).fileWrapper()
             .write(to: URL(filePath: arguments[4]), originalContentsURL: nil)
+    case ("new-banner", 4):
+        guard let orientation = Project.Orientation(rawValue: arguments[1]) else { fallthrough }
+        try ProjectPackage(project: .banner(arguments[2], orientation: orientation)).fileWrapper()
+            .write(to: URL(filePath: arguments[3]), originalContentsURL: nil)
     default:
         FileHandle.standardError.write(Data(usage.utf8))
         exit(2)

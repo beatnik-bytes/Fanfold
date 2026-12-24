@@ -40,7 +40,8 @@ final class CanvasScrollView: NSScrollView {
         hasHorizontalScroller = true
         autohidesScrollers = true
         allowsMagnification = true
-        minMagnification = 0.1
+        // A long banner is 200 inches.
+        minMagnification = 0.02
         maxMagnification = 8
         backgroundColor = .underPageBackgroundColor
         NotificationCenter.default.addObserver(self, selector: #selector(pinched), name: NSScrollView.didEndLiveMagnifyNotification,
@@ -180,21 +181,26 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
         context.clip(to: sheet)
         renderer.draw(panel, in: context, hidden: textTarget)
         context.restoreGState()
-        if panel == .inside { drawFold(context) }
+        drawFolds(context)
         for (target, frame) in renderer.overflows(on: panel) where target != textTarget { drawOverflowMark(in: frame, context) }
         if let object = draft ?? selected { drawSelection(of: object, context) }
         drawGuides(context)
     }
 
-    /// Where the inside of a card is folded; not printed.
-    private func drawFold(_ context: CGContext) {
+    /// Where the inside of a card is folded or a banner's sheets are joined; not printed.
+    private func drawFolds(_ context: CGContext) {
+        let isTall = package.project.orientation == .tall
+        // A card's inside opens sideways if the card is tall; a tall banner's sheets lie one under the other.
+        let across = package.project.kind == .banner ? isTall : !isTall
+        let places = panel == .inside ? [(across ? page.height : page.width) / 2] : package.project.seams
+        guard !places.isEmpty else { return }
         context.saveGState()
         context.setStrokeColor(CGColor(gray: 0.6, alpha: 1))
         context.setLineWidth(points)
         context.setLineDash(phase: 0, lengths: [6 * points, 4 * points])
-        let isTall = package.project.orientation == .tall
-        context.strokeLineSegments(between: isTall ? [CGPoint(x: page.width / 2, y: 0), CGPoint(x: page.width / 2, y: page.height)]
-            : [CGPoint(x: 0, y: page.height / 2), CGPoint(x: page.width, y: page.height / 2)])
+        context.strokeLineSegments(between: places.flatMap {
+            across ? [CGPoint(x: 0, y: $0), CGPoint(x: page.width, y: $0)] : [CGPoint(x: $0, y: 0), CGPoint(x: $0, y: page.height)]
+        })
         context.restoreGState()
     }
 

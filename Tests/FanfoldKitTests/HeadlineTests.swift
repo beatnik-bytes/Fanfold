@@ -1,4 +1,5 @@
 import AppKit
+import os
 import Testing
 @testable import FanfoldKit
 
@@ -116,4 +117,20 @@ private func ink(_ headline: Headline, rows: Int, columns: Int) -> [[Double]] {
     let empty = try drawn(ProjectPackage())
     #expect(try drawn(package) != empty)
     #expect(try drawn(package, .box(id)) == empty)
+}
+
+/// Fonts are looked for one at a time: this one waits for its turn.
+@Test func fontsAreLookedForInTurn() async throws {
+    let isDone = OSAllocatedUnfairLock(initialState: false)
+    let thread = Thread {
+        _ = TextLayout.hasFamily("Lucida Grande")
+        isDone.withLock { $0 = true }
+    }
+    TextLayout.withFonts {
+        thread.start()
+        Thread.sleep(forTimeInterval: 0.2)
+        #expect(!isDone.withLock { $0 })
+    }
+    while !isDone.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(5)) }
+    #expect(TextLayout.hasFamily("Lucida Grande") && !TextLayout.hasFamily("No Such Font"))
 }

@@ -19,7 +19,8 @@ def test(copy):
     names = set(re.findall(r"✘ Test (\w+)\(", out)) | set(re.findall(r"-\[\w+\.\w+ (\w+)\]\" failed|error: -\[\S+ (\w+)\]", out) and
             [a or b for a, b in re.findall(r"-\[\w+\.\w+ (\w+)\]' failed|error: -\[\S+ (\w+)\]", out)])
     ran = re.search(r"Test run with [1-9]\d* tests.* (passed|failed)", out) and re.search(r"Executed [1-9]\d* tests", out)
-    return out, sorted(names) if ran else ["(build or run failed) " + " ".join(re.findall(r"error: .{0,120}", out)[:2])]
+    why = re.findall(r"CanvasTests.swift:\d+: error: .{0,160}", out)
+    return out, sorted(names) + why[:2] if ran else ["(build or run failed) " + " ".join(re.findall(r"error: .{0,120}", out)[:2])]
 def work(n):
     copy = scratch / f"mutant{n}"
     if copy.exists(): shutil.rmtree(copy)

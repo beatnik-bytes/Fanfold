@@ -5,24 +5,26 @@ import SwiftUI
 struct StartView: View {
     let start: (Project?) -> Void
     let importOld: () -> Void
-    @State private var makesCard = false
+    private enum Step { case kind, card, banner }
+    @State private var step = Step.kind
 
     var body: some View {
-        if makesCard {
-            CardStart(back: { makesCard = false }, start: start)
-        } else {
+        switch step {
+        case .card: CardStart(back: { step = .kind }, start: start)
+        case .banner: BannerStart(back: { step = .kind }, start: start)
+        case .kind:
             VStack(spacing: 20) {
                 Text("What would you like to make?").font(.title2.bold())
                 HStack(spacing: 16) {
-                    tile("Greeting Card", "Folds from one sheet", "greetingcard") { makesCard = true }
+                    tile("Greeting Card", "Folds from one sheet", "greetingcard") { step = .card }
                     tile("Calendar", "A month to write in", "calendar") {
                         let now = Calendar(identifier: .gregorian).dateComponents([.year, .month], from: .now)
                         start(.calendar(year: now.year ?? 2026, month: now.month ?? 1, firstWeekday: Calendar.current.firstWeekday))
                     }
+                    tile("Banner", "Sheets taped end to end", "flag") { step = .banner }
                     tile("Sign", "One blank page", "doc") { start(nil) }
                 }
                 Button("Open an Old Print Shop Project…", action: importOld)
-                Text("Banners are coming.").font(.callout).foregroundStyle(.secondary)
             }
             .padding(28)
         }
@@ -35,7 +37,7 @@ struct StartView: View {
                 Text(name).font(.headline)
                 Text(detail).font(.callout).foregroundStyle(.secondary)
             }
-            .frame(width: 170, height: 140)
+            .frame(width: 158, height: 140)
         }
         .buttonStyle(.bordered)
         .buttonBorderShape(.roundedRectangle(radius: 14))
@@ -88,12 +90,50 @@ private struct CardStart: View {
     }
 }
 
+/// The banner's words, direction and length.
+private struct BannerStart: View {
+    let back: () -> Void
+    let start: (Project?) -> Void
+    @State private var words = "Welcome Home"
+    @State private var orientation = Project.Orientation.wide
+    /// nil is as long as the words need.
+    @State private var length: Int?
+
+    private var project: Project { .banner(words, orientation: orientation, length: length) }
+
+    var body: some View {
+        let project = project, sheets = project.length ?? 1
+        VStack(spacing: 20) {
+            Text("Banner").font(.title2.bold())
+            Form {
+                TextField("Words", text: $words)
+                Picker("Direction", selection: $orientation) {
+                    Text("Across").tag(Project.Orientation.wide)
+                    Text("Down").tag(Project.Orientation.tall)
+                }
+                .pickerStyle(.segmented)
+                Toggle("As long as the words need", isOn: Binding { length == nil } set: { length = $0 ? nil : sheets })
+                Stepper(sheets == 1 ? "1 sheet" : "\(sheets) sheets", value: Binding { sheets } set: { length = $0 }, in: 1...Project.longest)
+            }
+            .frame(width: 420)
+            PanelImage(package: ProjectPackage(project: project), panel: .front, scale: 0.25).frame(width: 640, height: 200)
+            HStack {
+                Button("Back", action: back).keyboardShortcut(.cancelAction)
+                Spacer()
+                Button("Make Banner") { start(project) }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(28)
+    }
+}
+
 private struct PanelImage: View {
     let package: ProjectPackage
     let panel: Panel
+    var scale = 1.0
 
     var body: some View {
-        if let image = PageRenderer(package).image(panel, scale: 1) {
+        if let image = PageRenderer(package).image(panel, scale: scale) {
             Image(decorative: image, scale: 1).resizable().scaledToFit().border(.separator)
         }
     }
@@ -106,12 +146,12 @@ struct SheetPreview: View {
     var body: some View {
         let project = package.project, sides = project.sheets.count
         ScrollView {
-            VStack(spacing: 16) {
+            LazyVStack(spacing: 16) {
                 Text(Self.guide(project)).multilineTextAlignment(.center).frame(maxWidth: 520)
                 ForEach(0..<sides, id: \.self) { side in
-                    if let image = PageRenderer(package).sheetImage(side, scale: 2) {
-                        if sides > 1 { Text(side == 0 ? "Outside" : "Inside").font(.headline) }
-                        Image(decorative: image, scale: 2).resizable().scaledToFit()
+                    if let image = PageRenderer(package).sheetImage(side, scale: 1.5) {
+                        if sides > 1 { Text(project.kind == .banner ? "Sheet \(side + 1)" : side == 0 ? "Outside" : "Inside").font(.headline) }
+                        Image(decorative: image, scale: 1.5).resizable().scaledToFit()
                             .overlay {
                                 GeometryReader { space in
                                     Path { path in
@@ -137,7 +177,11 @@ struct SheetPreview: View {
     }
 
     static func guide(_ project: Project) -> String {
-        switch (project.fold, project.orientation) {
+        if project.kind == .banner {
+            return "Print all the sheets. From the second one on, cut off the edge with the small print at its marks, lay the cut edge on the marks of the "
+                + "sheet before it, and tape them together."
+        }
+        return switch (project.fold, project.orientation) {
         case (.half, _):
             "Print on both sides, turning on the short edge. If your printer prints one side only, print page 1, put the sheet back in, "
                 + "and print page 2. Then fold on the dashed line with the front outside."

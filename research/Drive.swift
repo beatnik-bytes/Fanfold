@@ -114,7 +114,7 @@ enum Drive {
         NSDocumentController.shared.newDocument(nil)
         await pause(1.5)
         if let new = NSApp.windows.first(where: { $0.attachedSheet != nil }), let sheet = new.attachedSheet {
-            click(sheet, CGPoint(x: sheet.frame.width / 2, y: 76))
+            click(sheet, CGPoint(x: sheet.frame.width / 2, y: 40))
             await pause(2.5)
             check("the start sheet's button imports too", importedWindow != nil)
             check("and closes the empty document", NSDocumentController.shared.documents.count == 1)
@@ -128,7 +128,7 @@ enum Drive {
         NSDocumentController.shared.newDocument(nil)
         await pause(1.5)
         guard let window = NSApp.windows.first(where: { $0.attachedSheet != nil }), let sheet = window.attachedSheet else { return check("a card can be begun", false) }
-        click(sheet, CGPoint(x: sheet.frame.width * 0.2, y: sheet.frame.height * 0.5))
+        click(sheet, CGPoint(x: sheet.frame.width * 0.13, y: sheet.frame.height * 0.5))
         await pause(1)
         picture(window.attachedSheet, "card-start")
         if let sheet = window.attachedSheet, let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
@@ -155,9 +155,9 @@ enum Drive {
         await pause()
         check("Insert > Headline puts one inside", canvas.package.objects(on: .inside).contains { if case .headline(let line) = $0.content { line.text == "Hip Hip Hooray" } else { false } })
         picture(window, "card-inside")
-        choose("View", "Printed Sheet")
+        choose("View", "Printed Sheets")
         await pause(1)
-        check("View > Printed Sheet", canvas.state.showsSheets && canvas.state.selection == nil)
+        check("View > Printed Sheets", canvas.state.showsSheets && canvas.state.selection == nil)
         picture(window, "card-sheet")
         NSApp.appearance = NSAppearance(named: .darkAqua)
         canvas.state.show(.front)
@@ -168,6 +168,33 @@ enum Drive {
         picture(window, "card-dark")
         photograph(window, "screen-dark")
         NSApp.appearance = nil
+        for document in NSDocumentController.shared.documents { document.updateChangeCount(.changeCleared); document.close() }
+        await pause()
+    }
+
+    static func makeBanner() async {
+        NSDocumentController.shared.newDocument(nil)
+        await pause(1.5)
+        guard let window = NSApp.windows.first(where: { $0.attachedSheet != nil }), let sheet = window.attachedSheet else { return check("a banner can be begun", false) }
+        photograph(sheet, "screen-start")
+        click(sheet, CGPoint(x: sheet.frame.width * 0.62, y: sheet.frame.height * 0.5))
+        await pause(1)
+        if let sheet = window.attachedSheet {
+            photograph(sheet, "screen-banner-start")
+            if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: sheet.windowNumber, context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36) {
+                NSApp.postEvent(event, atStart: false)
+            }
+        }
+        await pause(1.5)
+        guard let canvas = find(CanvasView.self, in: window.contentView), canvas.package.project.kind == .banner else { return check("Make Banner makes a banner", false) }
+        check("Make Banner makes a banner", canvas.package.project.objects.count == 1)
+        window.makeKeyAndOrderFront(nil)
+        await pause()
+        photograph(window, "screen-banner")
+        choose("View", "Printed Sheets")
+        await pause(1.5)
+        photograph(window, "screen-banner-sheets")
         for document in NSDocumentController.shared.documents { document.updateChangeCount(.changeCleared); document.close() }
         await pause()
     }
@@ -205,7 +232,7 @@ enum Drive {
         check("a new document asks what to make", new != nil)
         picture(new?.attachedSheet, "start")
         if let new, let sheet = new.attachedSheet {
-            click(sheet, CGPoint(x: sheet.frame.width * 0.5, y: sheet.frame.height * 0.5))
+            click(sheet, CGPoint(x: sheet.frame.width * 0.38, y: sheet.frame.height * 0.5))
             await pause(1)
             check("choosing Calendar makes one", find(CanvasView.self, in: new.contentView)?.package.project.hasCalendar == true)
             new.attachedSheet.map { new.endSheet($0) }
@@ -214,6 +241,7 @@ enum Drive {
         for document in NSDocumentController.shared.documents { document.updateChangeCount(.changeCleared); document.close() }
 
         await makeCard()
+        await makeBanner()
         if ProcessInfo.processInfo.environment["DRIVE_ONLY"] == "card" { return }
         await importOld()
 

@@ -86,6 +86,12 @@ extension Headline.Shape {
 }
 
 extension Headline {
+    /// Its letters' width for each point of height, unstretched.
+    var naturalShape: Double {
+        let ink = Self.letters(text, style).boundingBoxOfPath
+        return ink.isNull || ink.height <= 0 || ink.width <= 0 ? 1 : ink.width / ink.height
+    }
+
     /// The letters' outlines in a frame, y downward.
     func path(in frame: CGRect) -> CGPath {
         let letters = Self.letters(text, style)
@@ -142,7 +148,10 @@ extension Headline {
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
             .map { CTLineCreateWithAttributedString(NSAttributedString(string: String($0), attributes: [.font: font])) }
         let result = CGMutablePath()
-        for (index, line) in lines.enumerated() {
+        var down = 0.0
+        for line in lines {
+            // An empty line is only a gap.
+            defer { down += CTLineGetGlyphCount(line) == 0 ? height / 2 : height }
             let width = CTLineGetTypographicBounds(line, nil, nil, nil) - CTLineGetTrailingWhitespaceWidth(line)
             for run in CTLineGetGlyphRuns(line) as? [CTRun] ?? [] {
                 // Letters the font lacks come from another one.
@@ -153,7 +162,7 @@ extension Headline {
                 CTRunGetGlyphs(run, CFRange(), &glyphs)
                 CTRunGetPositions(run, CFRange(), &places)
                 for (glyph, place) in zip(glyphs, places) {
-                    let move = CGAffineTransform(translationX: place.x - width / 2, y: place.y - Double(index) * height)
+                    let move = CGAffineTransform(translationX: place.x - width / 2, y: place.y - down)
                     if let path = CTFontCreatePathForGlyph(used, glyph, nil) { result.addPath(path, transform: move) }
                 }
             }

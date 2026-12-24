@@ -51,7 +51,7 @@ public struct PageRenderer {
     public func drawSheet(_ number: Int, in context: CGContext) {
         for placement in package.project.sheets[number] {
             context.saveGState()
-            context.clip(to: placement.frame)
+            context.clip(to: placement.clip ?? placement.frame)
             context.translateBy(x: placement.frame.minX, y: placement.frame.minY)
             if placement.isTurned {
                 context.translateBy(x: placement.frame.width, y: placement.frame.height)
@@ -60,6 +60,41 @@ public struct PageRenderer {
             draw(placement.panel, in: context)
             context.restoreGState()
         }
+        drawJoins(number, in: context)
+    }
+
+    /// On a banner's sheets, marks at the edges where the next sheet's cut edge goes, and where to cut this one.
+    private func drawJoins(_ sheet: Int, in context: CGContext) {
+        let project = package.project, isAcross = project.orientation == .wide
+        guard let placement = project.sheets[sheet].first, let room = placement.clip else { return }
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+        context.saveGState()
+        defer { context.restoreGState() }
+        // White under gray, to be seen on any color.
+        for (color, width) in [(CGColor(gray: 1, alpha: 1), 2.0), (CGColor(gray: 0.4, alpha: 1), 0.5)] {
+            context.setStrokeColor(color)
+            context.setLineWidth(width)
+            for seam in project.seams {
+                let place = seam + (isAcross ? placement.frame.minX : placement.frame.minY)
+                guard place > (isAcross ? room.minX : room.minY), place < (isAcross ? room.maxX : room.maxY) else { continue }
+                context.strokeLineSegments(between: isAcross
+                    ? [CGPoint(x: place, y: room.minY), CGPoint(x: place, y: room.minY + 9), CGPoint(x: place, y: room.maxY - 9), CGPoint(x: place, y: room.maxY)]
+                    : [CGPoint(x: room.minX, y: place), CGPoint(x: room.minX + 9, y: place), CGPoint(x: room.maxX - 9, y: place), CGPoint(x: room.maxX, y: place)])
+            }
+        }
+        guard sheet > 0 else { return }
+        // In the strip that is cut off.
+        let strip = Project.overlap / 2, words = "Sheet \(sheet + 1): cut at the marks and tape over sheet \(sheet)"
+        let text = TextLayout.attributed(StyledText(words, TextStyle(size: 7, color: RGBA(red: 100, green: 100, blue: 100))))
+        let size = text.size()
+        context.translateBy(x: isAcross ? room.minX + strip / 2 : room.midX, y: isAcross ? room.midY : room.minY + strip / 2)
+        if isAcross { context.rotate(by: -.pi / 2) }
+        let area = CGRect(center: .zero, size: size)
+        context.setFillColor(.white)
+        context.fill(area.insetBy(dx: -4, dy: -1))
+        text.draw(at: area.origin)
     }
 
     private func draw(_ object: PageObject, in context: CGContext, hidden: TextTarget?) {

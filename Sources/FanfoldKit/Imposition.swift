@@ -19,6 +19,8 @@ public struct Placement: Equatable, Sendable {
     public var frame: CGRect
     /// Printed upside down, for the fold to turn it upright.
     public var isTurned = false
+    /// The part of the sheet it may use, if not all of its frame.
+    public var clip: CGRect?
 }
 
 extension Project {
@@ -26,6 +28,7 @@ extension Project {
 
     /// The space to design in.
     public func size(of panel: Panel) -> CGSize {
+        if kind == .banner { return bannerSize }
         guard kind == .card else { return sheetSize }
         let sheet = paper.size
         var size = fold == .quarter ? CGSize(width: sheet.width / 2, height: sheet.height / 2) : CGSize(width: sheet.height / 2, height: sheet.width)
@@ -45,6 +48,7 @@ extension Project {
     /// The panels on each side to be printed, the outside first. The second side is turned over along the paper's short edge.
     public var sheets: [[Placement]] {
         let sheet = CGRect(origin: .zero, size: sheetSize)
+        if kind == .banner { return bannerSheets }
         guard kind == .card else { return [[Placement(panel: .front, frame: sheet)]] }
         let (left, right) = sheet.divided(atDistance: sheet.width / 2, from: .minXEdge)
         let (top, bottom) = sheet.divided(atDistance: sheet.height / 2, from: .minYEdge)
@@ -78,7 +82,14 @@ extension Project {
     }
 
     /// Space to leave at a page's edge. Cards are small, and only some of their edges are the paper's.
-    public var margin: CGFloat { kind == .card ? 24 : Self.margin }
+    public var margin: CGFloat {
+        switch kind {
+        case .card: 24
+        // All of a banner's page is inside what the printer can reach.
+        case .banner: 12
+        default: Self.margin
+        }
+    }
 
     /// Where new things go: the middle, or inside a card the middle of its second half, not on the fold.
     public func middle(of panel: Panel) -> CGPoint {

@@ -245,16 +245,19 @@ func headlinesKeepTheirPlaceAndShape(_ number: Int, _ shape: Headline.Shape?) th
     #expect(old.notes.contains { $0.contains("December 2006") } == (shape == nil))
 }
 
-@Test func bannersAreShrunkToTheSheet() throws {
+@Test func bannersKeepTheirSheets() throws {
     let fonts = Old.fonts([("Lucida Grande", 100, 0, [0, 0, 0])])
     let old = try imported(Old.file(wide: true, [
         Old.text(CGRect(x: 0, y: 0, width: 2376, height: 594), ["In Like a Lion"], centered: true, tags: [], fonts: fonts),
     ]))
     let object = try #require(old.package.project.objects.first)
-    #expect(close(object.frame, CGRect(x: 36, y: 216, width: 720, height: 180)))
+    // Three sheets, as before, less what overlaps.
+    let project = old.package.project, scale = 2196.0 / 2376
+    #expect(project.kind == .banner && project.length == 3 && project.orientation == .wide && project.size(of: .front) == CGSize(width: 2196, height: 576))
+    #expect(close(object.frame, CGRect(x: 0, y: 288 - 297 * scale, width: 2196, height: 594 * scale)))
     guard case .text(let box) = object.content else { throw CancellationError() }
-    #expect(abs(box.style.size - 75 * 720 / 2376) < 0.1)
-    #expect(old.notes.contains { $0.contains("shrunk") })
+    #expect(abs(box.style.size - 75 * scale) < 0.1)
+    #expect(old.notes.contains { $0.contains("overlap") })
 }
 
 @Test func whatIsLeftOutIsReported() throws {

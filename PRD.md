@@ -1,6 +1,6 @@
 # Fanfold: design
 
-**Status:** agreed to start, 2026-12-22; M0 to M4 are done. The user chose "Fanfold" as the name for now
+**Status:** agreed to start, 2026-12-22; M0 to M5 are done. The user chose "Fanfold" as the name for now
 (2026-12-23). It was checked with light web searches only, not as a trademark.
 
 ## 1. What it is
@@ -34,6 +34,10 @@ one-panel project). It opens the old Print Shop 2 projects in `TWPM/` and uses t
 sheet's bottom right corner, upright. Quarter-fold, one side: a tall card has the back at its left and the inside above, upside down; a wide one
 has the back above, upside down, and the inside at the left, upside down. Half-fold, two sides turned on the short edge: tall, back left and front
 right; wide, back above, upside down, and front below. The inside is one page across the fold.
+
+**How banners are tiled** (`Banner.swift`; a test cuts and tapes the drawn sheets and compares them with the banner). The banner is one page, 1 to 20
+sheets long, along the paper's long side. Each sheet leaves 1/4 inch blank and repeats the last 1/2 inch of the one before. From the second on, cut at the
+marks, which removes the strip with the small print, and tape over the sheet before, at its marks. A banner's headline stretches with its length.
 
 Paper: US Letter first, then Legal, A4 and Tabloid.
 
@@ -153,7 +157,7 @@ Each ends with something to try, and tests that fail without the work.
 | M2 (done) | **`.psf` import** without vector art | all 45 open; October 2008 matches its PDF in text, dates, layout |
 | M3 (done) | Clip-art decoder, art library with search | the pumpkin and harvest corn match the PDF; library searchable |
 | M4 (done, not yet on paper) | **Greeting cards**, headline shapes | a quarter-fold card prints and folds correctly |
-| M5 | **Banners**, tiled | a banner tapes together with aligned seams |
+| M5 (done, not yet on paper) | **Banners**, tiled | a banner tapes together with aligned seams |
 | M6 | **Dot matrix**, retro mode | the ESC/P bytes draw back to the right image; on paper only if a printer turns up |
 | M7 | Borders, backgrounds, QuickStart designs, other calendar kinds | as far as the formats allow |
 
