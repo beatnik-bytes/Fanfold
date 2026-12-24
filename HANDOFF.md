@@ -1,6 +1,6 @@
-# Handoff (2026-12-23)
+# Handoff (2026-12-24)
 
-**Status:** Cards, banners, headlines in shapes, and the old app's borders and lines work in the app and in tests. Nothing tried on paper yet.
+**Status:** Cards, banners, headlines in shapes, and the old app's borders and lines work in the app and in tests. A card with a border printed successfully (2026-12-24); banners and calendars not tried on paper yet.
 
 ## Now
 - Nothing running. The folder is still `Printshop` (as in mac-build-kit's `projects.txt`); only the app is called Fanfold.
@@ -42,10 +42,11 @@
 - mac-build-kit's README project table has no row for this project (that file has the user's uncommitted edits).
 
 ## Waiting on the user
-- Print a quarter-fold and a half-fold card: do they fold right, and does the half-fold's inside come out the right way up on the back?
+- The user printed a card with a border successfully (2026-12-24; which fold wasn't said). Still to hear: do both kinds, quarter-fold and
+  half-fold, fold right, and does the half-fold's inside come out the right way up on the back?
 - Print a short banner: do the taped seams line up?
 - Does dragging art onto the page work, and is the startup disk's space (20 GB free on 2026-12-23) a problem?
-- Try a border: Insert > Border…, double-click one; then drag another onto the page. The working app has not been driven since borders were added
+- Drag a border onto the page. The working app has not been driven since borders were added
   (the Mac was locked): run `research/drive_app.sh OUT` when it is unlocked.
 - Import a few old calendars: is anything wrong or missing? (Projects imported before 2026-12-23 need importing again, for their clip art and headlines.)
 - Print a calendar on both printers: is it in place, and is anything cut off at the edges?
