@@ -135,7 +135,7 @@ on the opposite side, which are stretched and not repeated), the size of each of
 **Ready-made designs (`.rmc`), opened 2026-12-23.** An item (`RMPF`) has its name's offset in `NAMS`, a number, a kind of project and a category, and a
 child `PROJ`: a whole `.psf` file, usually with `ZPD5` in place of `PSD5`: size, packed size, and a file in zlib's format that holds the `PSD5`.
 `fanfold-tool check-designs` imports them all and compares them with their previews; 277 of the 5,805 files in the collections don't open. The others
-still lack photos that are only named, most headline shapes (38 numbers are used; 1, 4, 6, 25, 23 and 5 most), and the size of labels and envelopes.
+still lack most headline shapes (38 numbers are used; 1, 4, 6, 25, 23 and 5 most), and the size of labels and envelopes.
 
 **Pages, panels and shapes, solved 2026-12-24** (`PrintShopShape.swift`, `PrintShopImport.swift`; scripts `research/rmc*.py`).
 - `PSD5`: the name of the kind of project at 0xf8, its length before it ("Greeting Card Quarter Fold Tall"); 56 bytes after its end a card's panel size
@@ -146,6 +146,11 @@ still lack photos that are only named, most headline shapes (38 numbers are used
   angle at 14, counterclockwise; number of colors at 80, then 14 bytes each: color, middle, place); `GT` texture (length less 12 at 8; 16 or 24 bits).
 - `PATH`: steps from 4, two bytes each (0 move, 2 lines and 3 curves with a count, 1 close, 4 end), points in twips, 60 bytes (bounds and unknown), a
   fill, a fill for the line, and its width in points. The outline touches the object's frame. `PathLine`s are the same.
+- Photos (`03160001`): the part that shows at 6 (four floats: left, top, width, height), the file's length at 22, and the file (JPEG, TIFF, PNG). With
+  length 0, `03160003` has the photo's path on the art CD; all 8,889 of these are there. `03160004` is the outline it is cut out along: steps and
+  points as in `PATH`, in pixels of the part that shows, then the size in pixels they were measured on.
+- Headlines (`Head`), all 9,113 read to their end: 64 bytes after the font the letters' fill, then kind (1 or 2) and width in points of the outline
+  and its color; three more fills 36, 24 and 28 bytes after the one before; the text's length 26 bytes after the last (`rmc_heads3.py`).
 - `CDOC`: opacity in percent at 23. Clip art: with a 1 at byte 5 it is in one color, and the color comes after the drawing. Groups hold `COMP`s placed in them.
 
 ## 6. Dot-matrix printing

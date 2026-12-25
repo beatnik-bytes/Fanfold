@@ -49,7 +49,7 @@ do {
             try renderer.pdf().write(to: out)
         }
     case ("import", 3):
-        let old = try PrintShopImport(Data(contentsOf: URL(filePath: arguments[1])))
+        let old = try PrintShopImport(Data(contentsOf: URL(filePath: arguments[1])), photos: PhotoFolder(in: ArtLibrary.folder))
         try old.package.fileWrapper().write(to: URL(filePath: arguments[2]), originalContentsURL: nil)
         for note in old.notes { print("- \(note)") }
     case ("art", 2):

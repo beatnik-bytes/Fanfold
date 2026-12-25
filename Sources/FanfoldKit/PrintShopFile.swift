@@ -14,6 +14,9 @@ struct PrintShopRecord {
     let children: [PrintShopRecord]
 
     static let photo = "\u{03}\u{16}\u{00}\u{01}"
+    /// The path of a photo on the art CD, and the outline a photo is cut out along.
+    static let photoPath = "\u{03}\u{16}\u{00}\u{03}"
+    static let photoOutline = "\u{03}\u{16}\u{00}\u{04}"
     static let art = "\u{02}\u{16}\u{00}\u{01}"
     static let line = "\u{02}\u{16}\u{00}\u{05}"
     static let border = "\u{02}\u{16}\u{00}\u{06}"

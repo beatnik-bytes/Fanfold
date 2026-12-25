@@ -52,8 +52,7 @@ public final class ArtLibrary: Sendable {
     /// Groups, each followed by what is within it.
     public let categories: [ArtCategory]
     private let files: [Data]
-    /// The photos of the art CD, by their path in lower case.
-    private let photos: [String: URL]
+    private let photos: PhotoFolder
     public var hasPhotos: Bool { !photos.isEmpty }
     /// A copy made before Fanfold had borders lacks them.
     public var hasTrim: Bool { items.contains(where: \.isTrim) }
@@ -65,21 +64,13 @@ public final class ArtLibrary: Sendable {
         return files.filter { ["grc", "brc", "lnc"].contains($0.pathExtension.lowercased()) }.sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
-    /// The art CD's folder of photos: `PHOTOS2` there, `Photos` in our folder.
-    private static func photoFolder(in folder: URL) -> URL? {
-        func isPhotos(_ url: URL) -> Bool { ["photos2", "photos"].contains(url.lastPathComponent.lowercased()) && url.hasDirectoryPath }
-        if isPhotos(folder) { return folder }
-        guard let all = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isDirectoryKey]) else { return nil }
-        return all.lazy.compactMap { $0 as? URL }.first(where: isPhotos)
-    }
-
     /// Copies the collections and the photos found anywhere in `sources`. What isn't there is kept from before, so the old app and its CD can
     /// be copied one after the other. The folder is replaced only once all is copied.
     public static func copy(from sources: [URL], to folder: URL = folder) throws {
         let manager = FileManager.default
         var found: [String: URL] = [:]
         for file in sources.flatMap(collections) { found[file.lastPathComponent] = found[file.lastPathComponent] ?? file }
-        let photos = sources.lazy.compactMap(photoFolder).first
+        let photos = sources.lazy.compactMap(PhotoFolder.root).first
         guard !found.isEmpty || photos != nil else { throw Failure.noArt }
         for file in collections(in: folder) { found[file.lastPathComponent] = found[file.lastPathComponent] ?? file }
         try manager.createDirectory(at: folder.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -87,7 +78,7 @@ public final class ArtLibrary: Sendable {
         defer { try? manager.removeItem(at: new) }
         try manager.createDirectory(at: new, withIntermediateDirectories: false)
         for (name, file) in found { try manager.copyItem(at: file, to: new.appending(path: name)) }
-        if let photos = photos ?? photoFolder(in: folder) {
+        if let photos = photos ?? PhotoFolder.root(in: folder) {
             try manager.copyItem(at: photos, to: new.appending(path: "Photos", directoryHint: .isDirectory))
         }
         if manager.fileExists(atPath: folder.path) {
@@ -131,11 +122,7 @@ public final class ArtLibrary: Sendable {
             return order == .orderedSame ? a.id < b.id : order == .orderedAscending
         }
         self.files = files
-        var photos: [String: URL] = [:]
-        if let root = Self.photoFolder(in: folder), let all = FileManager.default.enumerator(atPath: root.path) {
-            for case let path as String in all { photos[path.lowercased()] = root.appending(path: path) }
-        }
-        self.photos = photos
+        photos = PhotoFolder(in: folder)
         let used = Set(items.map(\.category)), groups = Set(used.map { $0 / 100 * 100 })
         categories = names.filter { used.contains($0.key) || groups.contains($0.key) }.map { ArtCategory(id: $0.key, name: $0.value) }
             .sorted { a, b in
@@ -193,7 +180,7 @@ public final class ArtLibrary: Sendable {
     }
 
     private func photoFile(_ item: ArtItem) -> URL? {
-        (try? PrintShopCollection.photo(data(item)).path).flatMap { photos[$0.lowercased()] }
+        (try? PrintShopCollection.photo(data(item)).path).flatMap { photos.file($0) }
     }
 
     /// The type of file `picture` gives: pdf for a drawing, jpg or png for a photo.

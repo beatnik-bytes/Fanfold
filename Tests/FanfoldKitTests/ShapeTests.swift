@@ -241,3 +241,46 @@ func oldCardsKeepTheirPanels(_ name: String, _ fold: Fold, _ orientation: Projec
     #expect(edge == (canChange == 1 ? [255, 0, 0] : [0, 0, 0]))
     #expect(try pixel(old.package, 150, 150) == [255, 255, 255])
 }
+
+/// Red on the left and blue on the right, 40 by 20.
+private func twoColors() throws -> Data {
+    let context = try #require(CGContext(data: nil, width: 40, height: 20, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                         bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+    context.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1))
+    context.fill(CGRect(x: 0, y: 0, width: 20, height: 20))
+    context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 1, alpha: 1))
+    context.fill(CGRect(x: 20, y: 0, width: 20, height: 20))
+    return try #require(NSBitmapImageRep(cgImage: context.makeImage()!).representation(using: .jpeg, properties: [.compressionFactor: 1]))
+}
+
+private func isNear(_ a: [Int], _ b: [Int]) -> Bool { zip(a, b).allSatisfy { abs($0 - $1) < 30 } }
+
+@Test func namedPhotosComeFromTheArtCDCutOutAndMirrored() throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    try FileManager.default.createDirectory(at: folder.appending(path: "Photos/Animals"), withIntermediateDirectories: true)
+    try twoColors().write(to: folder.appending(path: "Photos/Animals/CAT.JPG"))
+    let name = Data("Animals\\cat.jpg".utf8) + [0]
+    let parts = [Old(name: PrintShopRecord.photo, data: Data(count: 2) + Old.long(100) + Old.floats([0, 0, 1, 1]) + Old.long(0)),
+                 Old(name: PrintShopRecord.photoPath, data: Old.long(name.count) + name)]
+    // The half of it above the line from the top right to the bottom left.
+    var triangle = Old.long(4) + Data([0, 0, 2, 0, 2, 0, 1, 0, 4, 0])
+    triangle += Old.long(3) + Old.floats([0, 0, 40, 0, 0, 20])
+    triangle += Old.long(40, 20) + Data(count: 41)
+    let outline = Old(name: PrintShopRecord.photoOutline, data: triangle)
+    let file = Old.file([Old.object("PSD Photo", CGRect(x: 100, y: 100, width: 200, height: 100), parts),
+                         Old.object("PSD Photo", CGRect(x: 100, y: 300, width: 200, height: 100), parts + [outline]),
+                         Old.object("PSD Photo", CGRect(x: 300, y: 500, width: 200, height: 100), scale: (-1, 1), parts)])
+    let package = try PrintShopImport(file, photos: PhotoFolder(in: folder)).package
+    let (red, blue) = ([255, 0, 0], [0, 0, 255])
+    #expect(try isNear(pixel(package, 120, 190), red))
+    #expect(try isNear(pixel(package, 280, 190), blue))
+    #expect(try isNear(pixel(package, 120, 310), red))
+    #expect(try isNear(pixel(package, 250, 310), blue))
+    #expect(try pixel(package, 280, 390) == [255, 255, 255])
+    #expect(try isNear(pixel(package, 120, 550), blue))
+    #expect(try isNear(pixel(package, 280, 550), red))
+
+    let without = try PrintShopImport(file)
+    #expect(without.package.project.objects.isEmpty && without.notes.joined().contains("art CD"))
+}

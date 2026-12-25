@@ -3,10 +3,13 @@
 **Status:** Cards, banners, headlines in shapes, and the old app's borders and lines work in the app and in tests. Quarter-fold and half-fold cards printed and folded successfully (2026-12-24); banners and calendars not tried on paper yet.
 
 ## Now
-- Step 2 of the list below is next; its biggest gap is photos that designs only name.
+- Step 2 (ready-made designs): named and cut-out photos done. Now headlines: `PrintShopImport.readHeadline` must read the fill's length, outline
+  and more shapes (layout in PRD section 5). Then the 277 designs that don't open, then the chooser.
 - Nothing running. The folder is still `Printshop` (as in mac-build-kit's `projects.txt`); only the app is called Fanfold.
 
 ## Done lately
+- Photos that old projects only name come from the copied art CD (`PhotoFolder.swift`), cut out along their outlines and mirrored where they were.
+  Median difference of all designs from their previews: 0.177 before, 0.118 now.
 - Backgrounds (color, blend, picture; per card panel) and drawn shapes (`Fill.swift`, `DrawnShape.swift`), in the inspector, Insert > Shape and the
   toolbar; document format version 6. Imports have shapes, groups, blends, opacity, recolored art, the old order, and cards with their three panels.
 - One Side at a Time printing for half-fold cards (`TwoSidedPrinting.swift`), the inside turned by default; banners no longer ask for two-sided

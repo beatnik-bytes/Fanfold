@@ -41,7 +41,8 @@ struct PrintShopShape {
     /// In points.
     var width: Double
 
-    init(_ data: Bytes) throws {
+    /// The steps and their points as they are stored, and where the record goes on after them.
+    static func steps(_ data: Bytes) throws -> (steps: ShapeSteps, end: Int) {
         var at = 4
         func next() throws -> Int {
             defer { at += 2 }
@@ -71,9 +72,14 @@ struct PrintShopShape {
             default: for _ in 0..<count { steps.append(.curve(take(), take(), take())) }
             }
         }
+        return (ShapeSteps(steps), at)
+    }
+
+    init(_ data: Bytes) throws {
+        let (steps, at) = try Self.steps(data)
         // The object's frame is what the outline touches.
-        let bounds = ShapeSteps(steps).path(in: CGRect(x: 0, y: 0, width: 1, height: 1)).boundingBoxOfPath
-        self.steps = ShapeSteps(steps).mapped {
+        let bounds = steps.path(in: CGRect(x: 0, y: 0, width: 1, height: 1)).boundingBoxOfPath
+        self.steps = steps.mapped {
             CGPoint(x: bounds.width > 0 ? ($0.x - bounds.minX) / bounds.width : 0.5, y: bounds.height > 0 ? ($0.y - bounds.minY) / bounds.height : 0.5)
         }
         // The bounds again, and numbers not understood.
@@ -96,6 +102,21 @@ extension ShapeSteps {
             case .close: .close
             }
         })
+    }
+
+    /// Every point is on the edge of the area from 0 to 1, and all its corners are there.
+    var isWholeRectangle: Bool {
+        var points: [CGPoint] = []
+        for step in steps {
+            switch step {
+            case .move(let point), .line(let point): points.append(point)
+            case .curve(let a, let b, let point): points += [a, b, point]
+            case .close: break
+            }
+        }
+        func isEdge(_ value: Double) -> Bool { min(abs(value), abs(value - 1)) < 0.01 }
+        // Each side may be made of several curves, but its middle points are where its ends are.
+        return points.allSatisfy { isEdge($0.x) && isEdge($0.y) } && Set(points.map { [$0.x.rounded(), $0.y.rounded()] }).count == 4
     }
 
     /// The shape of ours that it is, if any, so that it can be told and changed.

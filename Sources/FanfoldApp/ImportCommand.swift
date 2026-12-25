@@ -28,9 +28,10 @@ enum OldProjects {
     static func open(_ files: [URL], _ newDocument: NewDocumentAction) -> Bool {
         var opened = false
         var failures: [String] = []
+        let photos = PhotoFolder(in: ArtLibrary.folder)
         for file in files {
             do {
-                let project = ProjectFile(try PrintShopImport(Data(contentsOf: file)), name: file.deletingPathExtension().lastPathComponent)
+                let project = ProjectFile(try PrintShopImport(Data(contentsOf: file), photos: photos), name: file.deletingPathExtension().lastPathComponent)
                 newDocument(project)
                 opened = true
             } catch {

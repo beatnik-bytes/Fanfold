@@ -22,12 +22,12 @@ func checkDesigns(in folder: URL, to output: URL, named word: String?) throws {
         }
     }
     nonisolated(unsafe) var results: [Checked] = [], failures: [String: [String]] = [:]
-    let lock = NSLock(), all = projects
+    let lock = NSLock(), all = projects, photos = PhotoFolder(in: ArtLibrary.folder)
     DispatchQueue.concurrentPerform(iterations: all.count) { index in
         autoreleasepool {
             let (name, data) = all[index]
             do {
-                let result = try PrintShopImport(Data(data))
+                let result = try PrintShopImport(Data(data), photos: photos)
                 if word?.first == "=", result.notes.contains(where: { $0.contains("photo that") }) { return }
                 if let word, !(name + result.notes.joined()).localizedCaseInsensitiveContains(word), !result.package.has(word) { return }
                 guard let preview = PrintShopDesigns.preview(Data(data)).flatMap({ NSBitmapImageRep(data: $0)?.cgImage }) else {

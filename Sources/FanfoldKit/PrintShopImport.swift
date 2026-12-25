@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 
 /// An old Print Shop 2 project (.psf) as one of ours, with a list of what couldn't be brought over exactly. The old file is only read.
 public struct PrintShopImport: Sendable {
@@ -17,9 +18,10 @@ public struct PrintShopImport: Sendable {
     /// Sentences for the user.
     public let notes: [String]
 
-    public init(_ file: Data) throws {
+    /// `photos` are for projects that only name theirs.
+    public init(_ file: Data, photos: PhotoFolder = PhotoFolder()) throws {
         do {
-            var reader = try Reader(PrintShopRecord(file: file))
+            var reader = try Reader(PrintShopRecord(file: file), photos)
             try reader.read()
             (package, notes) = (reader.package, reader.notes)
         } catch PrintShopRecord.Failure.notPrintShop {
@@ -37,6 +39,7 @@ private struct Reader {
 
     let file: PrintShopRecord
     let pages: PrintShopRecord
+    let photos: PhotoFolder
     var package = ProjectPackage()
     /// From the old page to ours.
     var toPage = CGAffineTransform.identity
@@ -57,7 +60,8 @@ private struct Reader {
     /// Of the object being read, and of the groups it is in.
     var opacity = 1.0
 
-    init(_ file: PrintShopRecord) throws {
+    init(_ file: PrintShopRecord, _ photos: PhotoFolder) throws {
+        self.photos = photos
         self.file = file
         pages = try (file["ZPD5"].map { try $0.unpacked() } ?? file).child("PSD5")
     }
@@ -214,8 +218,8 @@ private struct Reader {
             try readText(object, story.data, place)
         } else if let headline = object["Head"] {
             try readHeadline(headline.data, place)
-        } else if let photo = object[PrintShopRecord.photo] {
-            try readPhoto(photo.data, place)
+        } else if object[PrintShopRecord.photo] != nil {
+            try readPhoto(object, place)
         } else if let art = object[PrintShopRecord.art] {
             readArt(art.data, place)
         } else if let border = object[PrintShopRecord.border] {
@@ -421,7 +425,7 @@ private struct Reader {
         let within = try PrintShopPlace(object).transform
         for cell in pictures {
             let place = try self.place(cell, within: within)
-            if let photo = cell[PrintShopRecord.photo] { try readPhoto(photo.data, place) }
+            try readPhoto(cell, place)
             if let art = cell[PrintShopRecord.art] { readArt(art.data, place) }
         }
     }
@@ -446,24 +450,79 @@ private struct Reader {
 
     // MARK: Pictures
 
-    /// A JPEG file, with the part of it that shows: left, top, width and height, from 0 to 1.
-    private mutating func readPhoto(_ data: Bytes, _ place: PrintShopPlace) throws {
-        let jpeg = Data(try data.slice(26, try data.long(22)).bytes)
+    /// The part of a photo that shows (left, top, width and height, from 0 to 1), the length of its file, and the file: mostly a JPEG or TIFF.
+    /// Without one, another record has the photo's path on the art CD. An outline it is cut out along makes it a shape filled with the photo.
+    private mutating func readPhoto(_ object: PrintShopRecord, _ place: PrintShopPlace) throws {
+        guard let data = object[PrintShopRecord.photo]?.data else { return }
         let part = try (0..<4).map { try data.float(6 + $0 * 4) }
-        guard let image = NSImage(data: jpeg)?.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+        var file = Data(try data.slice(26, try data.long(22)).bytes)
+        if file.isEmpty {
+            guard let path = object[PrintShopRecord.photoPath]?.data, path.count > 5 else {
+                otherParts.insert("photo that has no file")
+                return
+            }
+            guard let found = photos.file(try path.string(4, path.count - 4)), let data = try? Data(contentsOf: found) else {
+                otherParts.insert("photo that is on the art CD (copy its art into Fanfold first)")
+                return
+            }
+            file = data
+        }
+        guard let image = Self.image(file) else {
             otherParts.insert("photo that can’t be read")
             return
         }
-        var name: String?
-        if part == [0, 0, 1, 1] {
-            name = package.addMedia(jpeg, type: "jpg")
-        } else {
-            let (width, height) = (Double(image.width), Double(image.height))
-            let area = CGRect(x: part[0] * width, y: part[1] * height, width: part[2] * width, height: part[3] * height)
-            name = image.cropping(to: area).flatMap { addMedia($0) }
+        let outline = readOutline(object, isMirrored: place.isMirrored)
+        let isJPEG = file.starts(with: [0xff, 0xd8, 0xff])
+        if part == [0, 0, 1, 1], outline == nil, !place.isMirrored, isJPEG {
+            return add(place, .picture(Picture(media: package.addMedia(file, type: "jpg"))))
         }
-        guard let name else { return }
-        add(place, .picture(Picture(media: name)))
+        let (width, height) = (Double(image.width), Double(image.height)), size = place.frame.size
+        let area = CGRect(x: part[0] * width, y: part[1] * height, width: part[2] * width, height: part[3] * height)
+        guard let shown = image.cropping(to: area), size.width > 0, size.height > 0 else { return }
+        var room = CGSize(width: shown.width, height: shown.height)
+        if outline != nil {
+            // As wide for its height as its frame, because a shape's fill isn't stretched.
+            room.width = max(room.width, room.height * size.width / size.height)
+            room.height = room.width * size.height / size.width
+            let scale = min(1, 6000 / max(room.width, room.height))
+            room = CGSize(width: (room.width * scale).rounded(), height: (room.height * scale).rounded())
+        }
+        guard let context = Self.canvas(width: Int(room.width), height: Int(room.height)) else { return }
+        if place.isMirrored { context.concatenate(CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: Double(context.height))) }
+        context.interpolationQuality = .high
+        context.draw(shown, in: CGRect(x: 0, y: 0, width: context.width, height: context.height))
+        let isOpaque = [.none, .noneSkipFirst, .noneSkipLast].contains(image.alphaInfo)
+        guard let made = context.makeImage(), let name = isOpaque ? addJPEG(made) : addMedia(made) else { return }
+        guard let outline else { return add(place, .picture(Picture(media: name))) }
+        if let form = outline.form {
+            add(place, .shape(DrawnShape(form, fill: .picture(Picture(media: name)), outline: nil)))
+        } else {
+            add(place, .shape(DrawnShape(outline, fill: .picture(Picture(media: name)), outline: nil)))
+        }
+    }
+
+    /// Nil if the whole rectangle shows. The points are in pixels; the size they are measured on follows them.
+    private func readOutline(_ object: PrintShopRecord, isMirrored: Bool) -> ShapeSteps? {
+        guard let data = object[PrintShopRecord.photoOutline]?.data else { return nil }
+        do {
+            let (steps, end) = try PrintShopShape.steps(data)
+            let (width, height) = (Double(try data.long(end)), Double(try data.long(end + 4)))
+            guard (1...100_000).contains(width), (1...100_000).contains(height) else { return nil }
+            let outline = steps.mapped { CGPoint(x: $0.x / width, y: isMirrored ? 1 - $0.y / height : $0.y / height) }
+            return outline.isWholeRectangle ? nil : outline
+        } catch {
+            Trace.importing.log("outline of a photo: \(error)")
+            return nil
+        }
+    }
+
+    private static func image(_ file: Data) -> CGImage? {
+        if let source = CGImageSourceCreateWithData(file as CFData, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil) { return image }
+        return NSImage(data: file)?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+    }
+
+    private mutating func addJPEG(_ image: CGImage) -> String? {
+        NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.92]).map { package.addMedia($0, type: "jpg") }
     }
 
     /// A drawing becomes a PDF picture, so it prints sharp at any size. One that can't be read doesn't stop the rest.
