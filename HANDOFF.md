@@ -4,7 +4,7 @@
 
 ## Now
 - Step 2 (ready-made designs): written, tested and committed, and the chooser drawn offscreen looks right, but it isn't tried in the running app.
-  The designs are in Fanfold's art folder. `build/Fanfold.app` is from 3132489: rebuild with `./build.sh` once the user has quit it.
+  The designs are in Fanfold's art folder. `build/Fanfold.app` was rebuilt from 7682540 and opened for the user to try.
 - Nothing running. The folder is still `Printshop` (as in mac-build-kit's `projects.txt`); only the app is called Fanfold.
 
 ## Done lately
@@ -58,7 +58,7 @@ Later: M6, dot matrix and retro mode. Fix what the user finds on paper first.
 - mac-build-kit's README project table has no row for this project (that file has the user's uncommitted edits).
 
 ## Waiting on the user
-- Quit Fanfold so it can be rebuilt, then try Start From a Ready-Made Design.
+- Try Start From a Ready-Made Design (opened for them 2026-12-24).
 - Try Insert > Shape, and with nothing selected the Background part of the inspector.
 - Quarter-fold and half-fold cards both print right (2026-12-24, the half-fold on the Dell, a side at a time with the inside turned, now the
   default). Not tried: the other half-fold direction (the one tried seems to have been wide), and the Epson.
