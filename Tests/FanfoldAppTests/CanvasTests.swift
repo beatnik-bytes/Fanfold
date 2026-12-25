@@ -60,7 +60,7 @@ private func ownPasteboard() -> NSPasteboard { NSPasteboard(name: .init("fanfold
 private func october() throws -> (bench: Bench, id: UUID, day: (Int) -> CGPoint) {
     let project = Project.calendar(year: 2026, month: 10)
     let object = try XCTUnwrap(project.objects.first)
-    let layout = CalendarLayout(MonthCalendar(year: 2026, month: 10), in: object.frame)
+    let layout = CalendarLayout(CalendarGrid(year: 2026, month: 10), in: object.frame)
     return (Bench(ProjectPackage(project: project)), object.id, { number in
         let day = layout.days.first { $0.cell.isInMonth && $0.cell.day == number }?.frame ?? .zero
         return CGPoint(x: day.midX, y: day.midY)
@@ -87,6 +87,32 @@ final class CanvasTests: XCTestCase {
         XCTAssertTrue(bench.canvas.insert(from: pasteboard, at: CGPoint(x: 100, y: 200)))
         XCTAssertEqual(bench.saved.project.objects.first?.frame.center, CGPoint(x: 100, y: 200))
         XCTAssertEqual(bench.saved.media.keys.first?.hasSuffix(".jpg"), true)
+    }
+
+    func testArrowsInAWeekAndAYear() throws {
+        let calendar = CalendarGrid(.week, year: 2026, month: 10, day: 14)
+        let bench = Bench(ProjectPackage(project: .calendar(calendar)))
+        let object = try XCTUnwrap(bench.saved.project.objects.first)
+        try bench.click(CalendarLayout(calendar, in: object.frame).days[3].frame.center)
+        XCTAssertEqual(bench.state.day, "2026-10-14")
+        // Down is the next day, where a month has the next week.
+        try bench.key("\u{F701}", code: 125)
+        XCTAssertEqual(bench.state.day, "2026-10-15")
+        try bench.key("x")
+        XCTAssertEqual(bench.state.editing, .day(object.id, "2026-10-15"))
+        bench.canvas.stopEditing()
+        // A year has no days to write in, also not the one chosen before: arrows move it as a whole.
+        bench.canvas.edit { package in
+            guard case .calendar(var calendar) = package[object.id]?.content else { return }
+            calendar.span = .year
+            package[object.id]?.content = .calendar(calendar)
+        }
+        bench.canvas.package = bench.saved
+        bench.canvas.update()
+        try bench.key("y")
+        XCTAssertNil(bench.state.editing)
+        try bench.key("\u{F701}", code: 125)
+        XCTAssertEqual(bench.saved.project.objects.first?.frame.minY, object.frame.minY + 1)
     }
 
     func testPartsOfACard() throws {
@@ -322,6 +348,23 @@ final class CanvasTests: XCTestCase {
         editor.addQuote("New", at: nil)
         XCTAssertEqual(bench.saved.project.objects.count, 2)
         XCTAssertEqual(bench.state.selection, bench.saved.project.objects.last?.id)
+    }
+
+    func testALongQuoteAtTheCursorStaysOnThePage() throws {
+        let bench = Bench(ProjectPackage())
+        bench.canvas.edit = { [unowned bench] change in change(&bench.saved); bench.canvas.package = bench.saved }
+        let id = bench.saved.addText()
+        bench.canvas.package = bench.saved
+        bench.state.select(id)
+        bench.state.editing = .box(id)
+        bench.canvas.update()
+        bench.canvas.type(String(repeating: "Long words. ", count: 120))
+        bench.canvas.stopEditing()
+        let page = CGRect(x: 0, y: 0, width: 612, height: 792), object = try XCTUnwrap(bench.saved[id])
+        XCTAssertTrue(page.contains(object.frame))
+        guard case .text(let box) = object.content else { return XCTFail("no text") }
+        XCTAssertLessThan(box.style.size, 24)
+        XCTAssertTrue(PageRenderer(bench.saved).overflows().isEmpty)
     }
 
     func testGuidesAreDraggedStuckToAndTakenAway() throws {

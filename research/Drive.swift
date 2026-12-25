@@ -61,6 +61,12 @@ enum Drive {
         }
     }
 
+    static func pressReturn(_ window: NSWindow?) {
+        if let window, let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, characters: "\r",
+            charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36) { NSApp.postEvent(event, atStart: false) }
+    }
+
     static func command(_ character: String, _ code: UInt16, shift: Bool = false) {
         if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: shift ? [.command, .shift] : .command,
                                         timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: NSApp.keyWindow?.windowNumber ?? 0,
@@ -131,9 +137,7 @@ enum Drive {
         click(sheet, CGPoint(x: sheet.frame.width * 0.13, y: sheet.frame.height * 0.5))
         await pause(1)
         picture(window.attachedSheet, "card-start")
-        if let sheet = window.attachedSheet, let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
-            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: sheet.windowNumber, context: nil, characters: "\r",
-            charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36) { NSApp.postEvent(event, atStart: false) }
+        pressReturn(window.attachedSheet)
         await pause(1.5)
         guard let canvas = find(CanvasView.self, in: window.contentView), canvas.package.project.kind == .card else { return check("Make Card makes a card", false) }
         check("Make Card makes a card", canvas.package.objects(on: .front).count == 1)
@@ -234,7 +238,10 @@ enum Drive {
         if let new, let sheet = new.attachedSheet {
             click(sheet, CGPoint(x: sheet.frame.width * 0.38, y: sheet.frame.height * 0.5))
             await pause(1)
-            check("choosing Calendar makes one", find(CanvasView.self, in: new.contentView)?.package.project.hasCalendar == true)
+            picture(new.attachedSheet, "calendar-start")
+            pressReturn(new.attachedSheet)
+            await pause(1)
+            check("choosing Calendar and Make Calendar makes one", find(CanvasView.self, in: new.contentView)?.package.project.hasCalendar == true)
             new.attachedSheet.map { new.endSheet($0) }
             picture(new, "new-calendar")
         }
@@ -256,7 +263,7 @@ enum Drive {
         await pause()
         if !NSApp.isActive { print("note NOT IN FRONT: something else is being used, so the checks with command keys and menus will fail") }
         func text(_ day: Int) -> String {
-            canvas.package.text(of: .day(month.id, MonthCalendar.key(year: 2026, month: 10, day: day))) ?? "none"
+            canvas.package.text(of: .day(month.id, CalendarGrid.key(year: 2026, month: 10, day: day))) ?? "none"
         }
         await useArt(window, canvas)
         guard let place = CalendarLayout(calendar, in: month.frame).days.first(where: { $0.cell.isInMonth && $0.cell.day == 14 }) else { return }

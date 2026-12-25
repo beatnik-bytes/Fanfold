@@ -18,7 +18,7 @@ rm -rf "$OUT/drive.log" "$OUT/Drive.app" "$OUT/work.fanfold"; cp -R "$ROOT/build
 cp "$BIN/FanfoldApp" "$OUT/Drive.app/Contents/MacOS/FanfoldApp"
 plutil -replace CFBundleIdentifier -string com.beatnik-bytes.Fanfold.drive "$OUT/Drive.app/Contents/Info.plist"
 codesign --force -s - "$OUT/Drive.app" 2>/dev/null
-"$BIN/fanfold-tool" new-calendar 2026 10 "$OUT/work.fanfold"
+"$BIN/fanfold-tool" new-calendar tall 2026 10 "$OUT/work.fanfold"
 # Through open, so that it becomes the active app: menu keys don't work otherwise. -W waits for it to quit.
 open -n -W --env DRIVE_OUT="$OUT" --env FANFOLD_TRACE=all --env DRIVE_ONLY="${DRIVE_ONLY:-}" --stdout "$OUT/drive.log" --stderr "$OUT/drive.log" \
   "$OUT/Drive.app" --args -ApplePersistenceIgnoreState YES &

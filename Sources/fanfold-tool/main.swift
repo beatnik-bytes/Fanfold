@@ -9,7 +9,7 @@ let usage = """
            fanfold-tool art FOLDER [SEARCH OUT.png]     (counts the art in a folder; draws the first 100 found)
            fanfold-tool check-designs FOLDER OUT [WORD]     (imports the old app's ready-made projects; draws the ones least like their pictures)
            fanfold-tool copy-art OLD-APP ART-CD     (into Fanfold's own folder, for its art library)
-           fanfold-tool new-calendar YEAR MONTH OUT.fanfold
+           fanfold-tool new-calendar tall|wide YEAR [MONTH [DAY]] OUT.fanfold     (a year, a month, or the week of a day)
            fanfold-tool new-card quarter|half tall|wide GREETING OUT.fanfold
            fanfold-tool new-banner wide|tall WORDS OUT.fanfold
 
@@ -69,11 +69,13 @@ do {
     case ("copy-art", 2...):
         try ArtLibrary.copy(from: arguments.dropFirst().map { URL(filePath: $0, directoryHint: .isDirectory) })
         print("copied to \(ArtLibrary.folder.path)")
-    case ("new-calendar", 4):
-        guard let year = Int(arguments[1]), (1...9999).contains(year), let month = Int(arguments[2]), (1...12).contains(month)
+    case ("new-calendar", 4...6):
+        let date = arguments[2..<(arguments.count - 1)].map { Int($0) ?? 0 }, spans = [CalendarGrid.Span.year, .month, .week]
+        guard let orientation = Project.Orientation(rawValue: arguments[1]), zip(date, [1...9999, 1...12, 1...31]).allSatisfy({ $1.contains($0) })
         else { fallthrough }
-        try ProjectPackage(project: .calendar(year: year, month: month)).fileWrapper()
-            .write(to: URL(filePath: arguments[3]), originalContentsURL: nil)
+        let calendar = CalendarGrid(spans[date.count - 1], year: date[0], month: date.count > 1 ? date[1] : 1, day: date.count > 2 ? date[2] : 1)
+        try ProjectPackage(project: .calendar(calendar, orientation: orientation)).fileWrapper()
+            .write(to: URL(filePath: arguments[arguments.count - 1]), originalContentsURL: nil)
     case ("new-card", 5):
         guard let fold = Fold(rawValue: arguments[1]), let orientation = Project.Orientation(rawValue: arguments[2]),
               let greeting = Greeting(rawValue: arguments[3]) else { fallthrough }

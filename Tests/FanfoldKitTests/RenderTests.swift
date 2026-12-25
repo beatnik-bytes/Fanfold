@@ -38,6 +38,23 @@ private func october(_ note: String = "Field trip") throws -> (package: ProjectP
     #expect(PDFDocument(data: data)?.pageCount == 1)
 }
 
+@Test(arguments: [Project.Orientation.tall, .wide]) func weeksAndYearsAreDrawn(orientation: Project.Orientation) throws {
+    var calendar = CalendarGrid(.week, year: 2026, month: 10, day: 14)
+    calendar[day: "2026-10-14"].text = "Field trip"
+    var package = ProjectPackage(project: .calendar(calendar, orientation: orientation))
+    let object = try #require(package.project.objects.first)
+    let day = try #require(CalendarLayout(calendar, in: object.frame).days.first { $0.cell.key == "2026-10-14" })
+    let week = PageRenderer(package, locale: english).pdf()
+    #expect(day.note.insetBy(dx: -1, dy: -1).contains(try place(of: "Field trip", in: week)))
+    #expect(day.frame.minX - 1 <= (try place(of: "Wednesday", in: week)).minX)
+
+    calendar.span = .year
+    package[object.id]?.content = .calendar(calendar)
+    let year = PageRenderer(package, locale: english).pdf(), text = PDFDocument(data: year)?.string ?? ""
+    #expect(["2026", "January", "June", "December"].allSatisfy(text.contains) && !text.contains("Field trip"))
+    #expect(PageRenderer(package).overflows().isEmpty)
+}
+
 @Test func textBeingTypedIsLeftOut() throws {
     let (package, _) = try october()
     let id = try #require(package.project.objects.first).id

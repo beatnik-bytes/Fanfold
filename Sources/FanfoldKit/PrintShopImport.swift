@@ -477,7 +477,7 @@ private struct Reader {
         }
         let scale = Self.textScale * place.across
 
-        var calendar = MonthCalendar(year: year, month: Int(month))
+        var calendar = CalendarGrid(year: year, month: Int(month))
         calendar.showsTitle = false
         calendar.framesWeekdays = true
         calendar.alwaysSixWeeks = true
@@ -505,7 +505,7 @@ private struct Reader {
                 throw PrintShopRecord.Failure.damaged("text of day \(index)")
             }
             let styled = styled(text, scale: scale)
-            if !styled.text.isEmpty { calendar[day: cells[index].key] = MonthCalendar.Day(styled) }
+            if !styled.text.isEmpty { calendar[day: cells[index].key] = CalendarGrid.Day(styled) }
         }
         add(place, .calendar(calendar))
         let within = try PrintShopPlace(object).transform

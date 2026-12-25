@@ -82,15 +82,46 @@ extension ProjectPackage {
         }
     }
 
+    /// The height a text box needs for its text, or for a line if it has none.
+    private func neededHeight(_ id: UUID) -> CGFloat? {
+        guard let object = self[id], case .text(var box) = object.content else { return nil }
+        if box.text.isEmpty { box.text = " " }
+        let area = PageRenderer.textArea(of: object.frame)
+        return ceil(TextLayout.size(box.styled, width: area.width).height + object.frame.height - area.height)
+    }
+
+    private mutating func setHeight(_ height: CGFloat, of id: UUID) {
+        guard let object = self[id] else { return }
+        let bottom = CGPoint(x: object.frame.midX, y: object.frame.minY + height).rotated(by: object.rotation, about: object.frame.center)
+        self[id] = object.resized(.bottom, to: bottom, keepingShape: false)
+    }
+
     /// Makes a text box taller, downward, if its text needs more room.
     public mutating func growToFit(_ id: UUID) {
-        guard let object = self[id], case .text(let box) = object.content else { return }
-        let inset = object.frame.height - PageRenderer.textArea(of: object.frame).height
-        let needed = ceil(TextLayout.size(box.styled, width: PageRenderer.textArea(of: object.frame).width).height + inset)
-        guard needed > object.frame.height else { return }
-        let bottom = CGPoint(x: object.frame.midX, y: object.frame.minY + needed)
-            .rotated(by: object.rotation, about: object.frame.center)
-        self[id] = object.resized(.bottom, to: bottom, keepingShape: false)
+        guard let object = self[id], let needed = neededHeight(id), needed > object.frame.height else { return }
+        setHeight(needed, of: id)
+    }
+
+    /// Changes a text box's words or looks. One that was just as tall as its text stays so, and doesn't keep empty room when the text gets
+    /// smaller; one made taller on purpose only grows.
+    public mutating func changeText(in id: UUID, _ change: (inout ProjectPackage) -> Void) {
+        let wasSnug = self[id].flatMap { object in neededHeight(id).map { abs($0 - object.frame.height) <= 1 } } ?? false
+        change(&self)
+        if wasSnug, let needed = neededHeight(id), let height = self[id]?.frame.height, needed < height { setHeight(needed, of: id) } else { growToFit(id) }
+    }
+
+    /// For long words put in a box: smaller letters if they would go past the end of the page, and then further up if they still do.
+    public mutating func keepOnPage(_ id: UUID) {
+        guard let object = self[id], object.rotation == 0, case .text(var box) = object.content else { return }
+        let page = project.size(of: object.panel)
+        guard object.frame.maxY > page.height else { return }
+        while let needed = neededHeight(id), needed > page.height * 0.8, box.style.size > 8 {
+            box.style.size = max(box.style.size - 1, 8)
+            self[id]?.content = .text(box)
+        }
+        guard let needed = neededHeight(id) else { return }
+        setHeight(needed, of: id)
+        self[id]?.frame.origin.y = min(object.frame.minY, max(0, page.height * 0.9 - needed))
     }
 
     public mutating func addText(at center: CGPoint? = nil, on panel: Panel = .front) -> UUID {

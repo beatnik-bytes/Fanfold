@@ -1,12 +1,18 @@
-# Handoff (2026-12-24)
+# Handoff (2026-12-25)
 
 **Status:** Cards, banners, headlines in shapes, and the old app's borders and lines work in the app and in tests. Quarter-fold and half-fold cards printed and folded successfully (2026-12-24); banners and calendars not tried on paper yet.
 
 ## Now
-- Step 4 (quotes and verses): done, tested, and drawn offscreen, but not tried in the running app; `build/Fanfold.app` is from 7d823fd, before it.
+- The five agreed steps are done and tested. `build/Fanfold.app` is from before the calendars and the text box fix below, and the user has it open:
+  ask them to quit it, then `./build.sh`.
 - Nothing running. The folder is still `Printshop` (as in mac-build-kit's `projects.txt`); only the app is called Fanfold.
 
 ## Done lately
+- Year and week calendars (`CalendarGrid.swift`, was `MonthCalendar`; `CalendarSettings.swift`): one object that shows a year, a month or a week, with the
+  notes by date, so they are the same in a month and its weeks. A tall week has a row per day, a wide one a column. Start step with a preview; Insert >
+  Calendar. Document format version 9. Old projects only have month calendars. Drawn offscreen, not tried in the running app.
+- Text boxes as tall as their text stay so when it gets smaller, and long quotes stay on the page (`changeText`, `keepOnPage`): the user had found
+  white space above a quote after making its letters smaller.
 - Insert > Quote or Verse (`QuoteLibrary.swift`, `QuoteChooser.swift`): the old app's 1,999, copied into the art folder with the rest; to a new box, in
   place of the chosen box's text, or at the cursor.
 - Several objects at once (Shift-click, a box, Select All), align and distribute, groups (`Arranging.swift`; old projects' groups too), guides per panel,
@@ -34,7 +40,7 @@ Agreed with the user 2026-12-24, in this order:
 2. Done: ready-made designs. (`fanfold-tool check-designs FOLDER OUT ours`, `-c release`, measures them.)
 3. Done: align, group, snap to guides.
 4. Done: quotes and verses.
-5. Year and week calendars.
+5. Done: year and week calendars.
 Later: M6, dot matrix and retro mode. Fix what the user finds on paper first.
 
 ## Open leads
@@ -61,7 +67,8 @@ Later: M6, dot matrix and retro mode. Fix what the user finds on paper first.
 - mac-build-kit's README project table has no row for this project (that file has the user's uncommitted edits).
 
 ## Waiting on the user
-- Quit Fanfold so it can be rebuilt; then try Insert > Quote or Verse, also while typing in a box.
+- Quit Fanfold so it can be rebuilt; then try a year and a week calendar, and a long quote with smaller letters.
+- What next: day calendars by the hour, or M6 (dot matrix and retro mode)?
 - Try Shift-click, the Arrange menu, and dragging a guide. (A ready-made card looked okay to them, 2026-12-24.)
 - Try Insert > Shape, and with nothing selected the Background part of the inspector.
 - Quarter-fold and half-fold cards both print right (2026-12-24, the half-fold on the Dell, a side at a time with the inside turned, now the

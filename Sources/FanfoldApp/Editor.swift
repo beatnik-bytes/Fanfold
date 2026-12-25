@@ -101,8 +101,8 @@ struct Editor {
         case .cursor: FrontPage.shared.canvas?.type(text)
         case .selection:
             guard let id = state.selection else { return }
-            package.wrappedValue.setText(text, of: .box(id))
-            package.wrappedValue.growToFit(id)
+            package.wrappedValue.changeText(in: id) { $0.setText(text, of: .box(id)) }
+            package.wrappedValue.keepOnPage(id)
         case nil:
             FrontPage.shared.canvas?.stopEditing()
             state.select(package.wrappedValue.addVerse(text, on: panel))
@@ -140,11 +140,9 @@ struct Editor {
         }
     }
 
-    func addCalendar() {
-        let now = Calendar(identifier: .gregorian).dateComponents([.year, .month], from: .now)
+    func addCalendar(_ span: CalendarGrid.Span) {
         state.show(.front)
-        package.wrappedValue.project.addCalendar(MonthCalendar(year: now.year ?? 2026, month: now.month ?? 1,
-                                                               firstWeekday: Calendar.current.firstWeekday))
+        package.wrappedValue.project.addCalendar(.now(span))
         state.select(package.wrappedValue.project.objects.first?.id)
     }
 
@@ -269,7 +267,9 @@ struct EditorCommands: Commands {
             EditorItem("Border…") { $0.state.showArt(.borders) }
             EditorItem("Line…") { $0.state.showArt(.lines) }
             EditorItem("Quote or Verse…") { $0.state.showsQuotes = true }
-            EditorItem("Month Calendar") { $0.addCalendar() }
+            Menu("Calendar") {
+                ForEach(CalendarGrid.Span.allCases, id: \.self) { span in EditorItem(span.label) { $0.addCalendar(span) } }
+            }
         }
         CommandMenu("Arrange") {
             EditorItem("Bring to Front", needsSelection: true) { $0.arrange(.front) }.keyboardShortcut("]", modifiers: [.command, .shift])

@@ -50,8 +50,8 @@ struct Inspector: View {
 
     private func content<Value>(_ id: UUID, _ value: Value, _ wrap: @escaping (Value) -> PageObject.Content) -> Binding<Value> {
         Binding { value } set: {
-            package[id]?.content = wrap($0)
-            package.growToFit(id)
+            let new = wrap($0)
+            package.changeText(in: id) { $0[id]?.content = new }
         }
     }
 }
@@ -298,28 +298,15 @@ private struct LineControls: View {
 }
 
 private struct CalendarControls: View {
-    @Binding var calendar: MonthCalendar
+    @Binding var calendar: CalendarGrid
     let day: String?
 
-    private static let months = DateFormatter().standaloneMonthSymbols ?? []
-    private static let weekdays = DateFormatter().standaloneWeekdaySymbols ?? []
-
     var body: some View {
-        Section("Month") {
-            HStack {
-                Button("Previous Month", systemImage: "chevron.left") { calendar.move(byMonths: -1) }
-                Picker("Month", selection: $calendar.month) {
-                    ForEach(1...12, id: \.self) { Text(Self.months[$0 - 1]) }
-                }
-                TextField("Year", value: Binding { calendar.year } set: { calendar.year = min(max($0, 1), 9999) },
-                          format: .number.grouping(.never))
-                    .frame(width: 52)
-                Button("Next Month", systemImage: "chevron.right") { calendar.move(byMonths: 1) }
-            }
-            .labelsHidden()
-            .labelStyle(.iconOnly)
+        Section("Calendar") {
+            SpanPicker(calendar: $calendar)
+            CalendarDate(calendar: $calendar)
         }
-        if let day, let number = Int(day.suffix(2)) {
+        if let day, calendar.isWritable(day), let number = Int(day.suffix(2)) {
             Section("Day \(number)") {
                 StyleControls(style: Binding { calendar[day: day].style ?? calendar.noteStyle } set: { calendar[day: day].style = $0 })
                 OptionalColor("Background", color: $calendar[day: day].fill, initial: .paleGray)
@@ -329,12 +316,12 @@ private struct CalendarControls: View {
             }
         }
         Section("Days") {
-            Picker("Week starts on", selection: $calendar.firstWeekday) {
-                ForEach(1...7, id: \.self) { Text(Self.weekdays[$0 - 1]) }
+            FirstWeekdayPicker(calendar: $calendar)
+            if calendar.span == .month {
+                Toggle("Dates of neighboring months", isOn: $calendar.showsNeighborDays)
+                Toggle("Write in neighboring months", isOn: $calendar.writesInNeighborDays)
+                Toggle("Always six weeks", isOn: $calendar.alwaysSixWeeks)
             }
-            Toggle("Dates of neighboring months", isOn: $calendar.showsNeighborDays)
-            Toggle("Write in neighboring months", isOn: $calendar.writesInNeighborDays)
-            Toggle("Always six weeks", isOn: $calendar.alwaysSixWeeks)
             StyleColor("Sundays", color: Binding { calendar.sundayColor } set: {
                 calendar.sundayColor = $0
                 calendar.sundayNameColor = nil
@@ -351,9 +338,10 @@ private struct CalendarControls: View {
             Toggle("Show title", isOn: $calendar.showsTitle)
             if calendar.showsTitle { StyleControls(style: $calendar.titleStyle) }
         }
+        if calendar.span == .year { Section("Month Names") { StyleControls(style: $calendar.monthStyle) } }
         Section("Weekday Names") { StyleControls(style: $calendar.weekdayStyle) }
         Section("Dates") { StyleControls(style: $calendar.numberStyle, aligns: false) }
-        Section("Text in Days") { StyleControls(style: $calendar.noteStyle) }
+        if calendar.span != .year { Section("Text in Days") { StyleControls(style: $calendar.noteStyle) } }
     }
 }
 

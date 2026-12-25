@@ -6,12 +6,13 @@ struct StartView: View {
     let start: (Project?) -> Void
     let use: (PrintShopImport) -> Void
     let importOld: () -> Void
-    private enum Step { case kind, card, banner, design }
+    private enum Step { case kind, card, calendar, banner, design }
     @State private var step = Step.kind
 
     var body: some View {
         switch step {
         case .card: CardStart(back: { step = .kind }, start: start)
+        case .calendar: CalendarStart(back: { step = .kind }, start: start)
         case .banner: BannerStart(back: { step = .kind }, start: start)
         case .design: DesignStart(back: { step = .kind }, use: use)
         case .kind:
@@ -19,10 +20,7 @@ struct StartView: View {
                 Text("What would you like to make?").font(.title2.bold())
                 HStack(spacing: 16) {
                     tile("Greeting Card", "Folds from one sheet", "greetingcard") { step = .card }
-                    tile("Calendar", "A month to write in", "calendar") {
-                        let now = Calendar(identifier: .gregorian).dateComponents([.year, .month], from: .now)
-                        start(.calendar(year: now.year ?? 2026, month: now.month ?? 1, firstWeekday: Calendar.current.firstWeekday))
-                    }
+                    tile("Calendar", "A year, a month or a week", "calendar") { step = .calendar }
                     tile("Banner", "Sheets taped end to end", "flag") { step = .banner }
                     tile("Sign", "One blank page", "doc") { start(nil) }
                 }
@@ -89,6 +87,44 @@ private struct CardStart: View {
                 Button("Back", action: back).keyboardShortcut(.cancelAction)
                 Spacer()
                 Button("Make Card") { start(project) }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(28)
+    }
+}
+
+/// What the calendar shows, and its shape.
+private struct CalendarStart: View {
+    let back: () -> Void
+    let start: (Project?) -> Void
+    @State private var calendar = CalendarGrid.now(.month)
+    @State private var orientation = Project.Orientation.tall
+
+    private var project: Project { .calendar(calendar, orientation: orientation) }
+
+    var body: some View {
+        VStack(spacing: 20) {
+            Text("Calendar").font(.title2.bold())
+            HStack(alignment: .top, spacing: 24) {
+                Form {
+                    SpanPicker(calendar: $calendar)
+                    LabeledContent(calendar.span.label) { CalendarDate(calendar: $calendar) }
+                    Picker("Shape", selection: $orientation) {
+                        Text("Tall").tag(Project.Orientation.tall)
+                        Text("Wide").tag(Project.Orientation.wide)
+                    }
+                    .pickerStyle(.segmented)
+                    FirstWeekdayPicker(calendar: $calendar)
+                    Text(calendar.span == .year ? "The days of a year are too small to write in." : "Double-click a day to write in it.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                .frame(width: 340)
+                PanelImage(package: ProjectPackage(project: project), panel: .front).frame(width: 300, height: 300)
+            }
+            HStack {
+                Button("Back", action: back).keyboardShortcut(.cancelAction)
+                Spacer()
+                Button("Make Calendar") { start(project) }.keyboardShortcut(.defaultAction)
             }
         }
         .padding(28)

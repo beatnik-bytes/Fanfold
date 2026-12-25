@@ -27,7 +27,7 @@ one-panel project). It opens the old Print Shop 2 projects in `TWPM/` and uses t
 | Type | Formats | Particular needs |
 |---|---|---|
 | Greeting card | half-fold, quarter-fold; tall or wide | imposition: panels rotated and placed so the fold works; duplex or two-pass |
-| Calendar | month first; then year, week, day; tall or wide | grid from the date, notes and art per day, neighboring days, red Sundays, change month and keep the design, import from Calendar |
+| Calendar | year, month, week (day, by the hour, not yet); tall or wide | grid from the date, notes and art per day, neighboring days, red Sundays, change month and keep the design, import from Calendar |
 | Banner | horizontal or vertical, any length | length follows the text; prints as tiled sheets with overlap and trim marks, or continuous fanfold |
 | Sign | tall or wide | none |
 

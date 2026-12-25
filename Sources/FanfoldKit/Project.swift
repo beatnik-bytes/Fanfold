@@ -71,12 +71,16 @@ public struct Project: Codable, Equatable, Sendable {
 
     /// A month filling the page inside the margins.
     public static func calendar(year: Int, month: Int, firstWeekday: Int = 1) -> Project {
-        var project = Project(kind: .calendar)
-        project.addCalendar(MonthCalendar(year: year, month: month, firstWeekday: firstWeekday))
+        calendar(CalendarGrid(year: year, month: month, firstWeekday: firstWeekday))
+    }
+
+    public static func calendar(_ calendar: CalendarGrid, orientation: Orientation = .tall) -> Project {
+        var project = Project(kind: .calendar, orientation: orientation)
+        project.addCalendar(calendar)
         return project
     }
 
-    public mutating func addCalendar(_ calendar: MonthCalendar) {
+    public mutating func addCalendar(_ calendar: CalendarGrid) {
         let frame = CGRect(origin: .zero, size: size(of: .front)).insetBy(dx: Self.margin, dy: Self.margin)
         // Behind what is there already, which it would otherwise cover.
         objects.insert(PageObject(frame: frame, content: .calendar(calendar)), at: 0)

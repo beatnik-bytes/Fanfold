@@ -25,7 +25,7 @@ private let mixed = StyledText(pieces: [("Letter C\n", plain), ("Pictures", loud
 }
 
 @Test func changingTheLookChangesOnlyWhatWasChanged() {
-    var day = MonthCalendar.Day(mixed)
+    var day = CalendarGrid.Day(mixed)
     day.style?.size = 16
     #expect(day.runs.map(\.style.size) == [16, 24])
     #expect(day.runs.map(\.style.bold) == [false, true])

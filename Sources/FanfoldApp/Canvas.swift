@@ -435,9 +435,9 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
         case .backTab: selectNext(-1)
         default:
             if event.keyCode == 53 {
-                if state.day != nil { state.day = nil } else { state.select(nil) }
+                if day != nil { state.day = nil } else { state.select(nil) }
                 update()
-            } else if state.day != nil, event.modifierFlags.isDisjoint(with: [.command, .control]),
+            } else if day != nil, event.modifierFlags.isDisjoint(with: [.command, .control]),
                       let first = event.characters?.unicodeScalars.first, !CharacterSet.controlCharacters.contains(first) {
                 // Typing with a day chosen writes in it.
                 editSelection()
@@ -448,10 +448,16 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
         }
     }
 
+    /// The day chosen, unless the calendar has been changed since and doesn't show it now.
+    private var day: String? {
+        guard let object = selected, case .calendar(let calendar) = object.content, let day = state.day, calendar.isWritable(day) else { return nil }
+        return day
+    }
+
     /// Arrows go from day to day in a calendar, and otherwise nudge the object.
     private func arrow(_ x: Double, _ y: Double, days: Int) {
-        if let object = selected, case .calendar(let calendar) = object.content, let day = state.day {
-            state.day = calendar.day(after: day, by: days) ?? day
+        if let object = selected, case .calendar(let calendar) = object.content, let day {
+            state.day = calendar.day(after: day, by: calendar.span == .week ? days.signum() : days) ?? day
             update()
         } else if !chosen.isEmpty {
             let ids = state.chosen
@@ -475,8 +481,8 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
     }
 
     @objc func delete(_ sender: Any?) {
-        if let object = selected, let day = state.day, case .calendar(let calendar) = object.content {
-            // Empties the day; the month itself goes only when no day is chosen.
+        if let object = selected, let day, case .calendar(let calendar) = object.content {
+            // Empties the day; the calendar itself goes only when no day is chosen.
             guard !calendar[day: day].text.isEmpty else { return }
             change("clear day") { $0.setText("", of: .day(object.id, day)) }
         } else {
@@ -556,7 +562,7 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
         guard let object = selected else { return }
         switch object.content {
         case .text, .headline: state.editing = .box(object.id)
-        case .calendar: state.editing = state.day.map { .day(object.id, $0) }
+        case .calendar: state.editing = day.map { .day(object.id, $0) }
         case .picture, .border, .line, .shape: return
         }
         update()
@@ -679,6 +685,9 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
         guard let view = textView else { return }
         view.insertText(text, replacementRange: view.selectedRange())
         saveText()
+        guard case .box(let id) = textTarget else { return }
+        change("fit quote") { $0.keepOnPage(id) }
+        update()
     }
 
     /// Gives the project what has been typed so far.
@@ -689,8 +698,7 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
         guard let typed else { return }
         savedText = typed.text
         change("type") { package in
-            package.write(typed, in: target)
-            if case .box(let id) = target { package.growToFit(id) }
+            package.changeText(in: target.object) { $0.write(typed, in: target) }
         }
     }
 

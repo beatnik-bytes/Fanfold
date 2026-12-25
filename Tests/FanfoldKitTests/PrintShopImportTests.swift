@@ -106,7 +106,7 @@ func drawing(_ count: UInt8, _ commands: [UInt8]) -> Data { Data([0, 1, 100, 0, 
 
 private func imported(_ file: Data) throws -> PrintShopImport { try PrintShopImport(file) }
 
-private func calendar(_ package: ProjectPackage) throws -> (frame: CGRect, MonthCalendar) {
+private func calendar(_ package: ProjectPackage) throws -> (frame: CGRect, CalendarGrid) {
     for object in package.project.objects { if case .calendar(let calendar) = object.content { return (object.frame, calendar) } }
     throw CancellationError()
 }

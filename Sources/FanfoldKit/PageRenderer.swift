@@ -229,15 +229,13 @@ public struct PageRenderer {
         }
     }
 
-    private func draw(_ calendar: MonthCalendar, in frame: CGRect, _ context: CGContext, hiddenDay: String?) {
+    private func draw(_ calendar: CalendarGrid, in frame: CGRect, _ context: CGContext, hiddenDay: String?) {
         let layout = CalendarLayout(calendar, in: frame)
         if calendar.showsTitle { drawLine(calendar.title(locale: locale), calendar.titleStyle, in: layout.title, context) }
-        let names = calendar.weekdayNames(locale: locale)
-        for (column, area) in layout.weekdays.enumerated() {
-            var style = calendar.weekdayStyle
-            if (calendar.firstWeekday - 1 + column) % 7 == 0 { style.color = calendar.sundayNameColor ?? calendar.sundayColor }
-            drawLine(names[column], style, in: area, context)
-        }
+        drawWeekdays(of: calendar, in: layout.weekdays, context)
+        for month in layout.months { draw(month, context) }
+        // Beside the text, a week's dates are in the middle, below their names.
+        let isBeside = calendar.span == .week && layout.columns.count == 3
         for day in layout.days {
             let contents = calendar[day: day.cell.key]
             if day.isWritable, let fill = contents.fill {
@@ -248,7 +246,12 @@ public struct PageRenderer {
                 var style = calendar.numberStyle
                 if day.cell.isSunday { style.color = calendar.sundayColor }
                 if !day.cell.isInMonth { style.color.alpha = 90 }
-                draw(StyledText(String(day.cell.day), style), in: day.number, clip: day.frame, context)
+                if isBeside {
+                    style.alignment = .center
+                    drawLine(String(day.cell.day), style, in: day.number, context)
+                } else {
+                    draw(StyledText(String(day.cell.day), style), in: day.number, clip: day.frame, context)
+                }
             }
             guard day.isWritable, day.cell.key != hiddenDay, !contents.text.isEmpty else { continue }
             let note = calendar.styled(day: day.cell.key)
@@ -261,15 +264,39 @@ public struct PageRenderer {
         if calendar.framesWeekdays, let first = layout.weekdays.first {
             context.stroke(CGRect(x: grid.minX, y: first.minY, width: grid.width, height: first.height))
         }
-        let rows = (layout.days.last?.cell.row ?? 0) + 1
-        for row in 0...rows {
-            let y = grid.minY + grid.height * CGFloat(row) / CGFloat(rows)
+        for y in layout.rows {
             context.strokeLineSegments(between: [CGPoint(x: grid.minX - calendar.lineWidth / 2, y: y),
                                                  CGPoint(x: grid.maxX + calendar.lineWidth / 2, y: y)])
         }
-        for column in 0...7 {
-            let x = grid.minX + grid.width * CGFloat(column) / 7
+        for x in layout.columns {
             context.strokeLineSegments(between: [CGPoint(x: x, y: grid.minY), CGPoint(x: x, y: grid.maxY)])
+        }
+    }
+
+    private func drawWeekdays(of calendar: CalendarGrid, in areas: [CGRect], _ context: CGContext) {
+        let names = calendar.weekdayNames(locale: locale)
+        for (column, area) in areas.enumerated() {
+            var style = calendar.weekdayStyle
+            if (calendar.firstWeekday - 1 + column) % 7 == 0 { style.color = calendar.sundayNameColor ?? calendar.sundayColor }
+            drawLine(names[column], style, in: area, context)
+        }
+    }
+
+    /// A month of a year: its name, a line below the weekdays, and its dates.
+    private func draw(_ month: CalendarLayout.Month, _ context: CGContext) {
+        let calendar = month.calendar
+        drawLine(calendar.monthName(locale: locale), calendar.monthStyle, in: month.name, context)
+        drawWeekdays(of: calendar, in: month.weekdays, context)
+        for day in month.days {
+            var style = calendar.numberStyle
+            style.alignment = .center
+            if day.cell.isSunday { style.color = calendar.sundayColor }
+            drawLine(String(day.cell.day), style, in: day.frame, context)
+        }
+        context.setStrokeColor(calendar.lineColor.cgColor)
+        context.setLineWidth(calendar.lineWidth)
+        if let first = month.weekdays.first {
+            context.strokeLineSegments(between: [CGPoint(x: month.name.minX, y: first.maxY), CGPoint(x: month.name.maxX, y: first.maxY)])
         }
     }
 

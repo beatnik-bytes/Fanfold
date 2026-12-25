@@ -78,6 +78,41 @@ func boxesGrowDownwardForTheirText(rotation: Double) throws {
     #expect(package[object.id] == grown)
 }
 
+@Test func boxesStayAsTallAsTheirText() throws {
+    var package = ProjectPackage()
+    let id = package.addText()
+    package.changeText(in: id) { $0.setText(String(repeating: "Many words. ", count: 30), of: .box(id)) }
+    let grown = try #require(package[id]).frame
+    func resize(_ size: Double) {
+        package.changeText(in: id) { package in
+            guard case .text(var box) = package[id]?.content else { return }
+            box.style.size = size
+            package[id]?.content = .text(box)
+        }
+    }
+    // No empty room when the letters get smaller, so that the words don't move down.
+    resize(12)
+    let smaller = try #require(package[id]).frame
+    #expect(smaller.height < grown.height / 2 && smaller.minY == grown.minY)
+    #expect(PageRenderer(package).overflows().isEmpty)
+    // One that was made taller stays as it is.
+    package[id]?.frame.size.height = 500
+    resize(10)
+    #expect(package[id]?.frame.height == 500)
+}
+
+@Test func longWordsStayOnThePage() throws {
+    var package = ProjectPackage()
+    let id = package.addText(at: CGPoint(x: 300, y: 600))
+    package.changeText(in: id) { $0.setText(String(repeating: "Many words. ", count: 120), of: .box(id)) }
+    #expect(try #require(package[id]).frame.maxY > 792)
+    package.keepOnPage(id)
+    let frame = try #require(package[id]).frame
+    #expect(frame.minY >= 0 && frame.maxY <= 792 && PageRenderer(package).overflows().isEmpty)
+    guard case .text(let box) = package[id]?.content else { throw CancellationError() }
+    #expect((8..<24).contains(box.style.size))
+}
+
 @Test func samePictureIsStoredOnceAndPastedElsewhere() throws {
     var package = ProjectPackage()
     let data = try pictureData(width: 1000, height: 500)
