@@ -3,8 +3,7 @@
 **Status:** Cards, banners, headlines in shapes, and the old app's borders and lines work in the app and in tests. Quarter-fold and half-fold cards printed and folded successfully (2026-12-24); banners and calendars not tried on paper yet.
 
 ## Now
-- The five agreed steps are done and tested. `build/Fanfold.app` is from before the calendars and the text box fix below, and the user has it open:
-  ask them to quit it, then `./build.sh`.
+- The five agreed steps are done and tested. `build/Fanfold.app` is current as of cb48851 and open for the user to try.
 - Nothing running. The folder is still `Printshop` (as in mac-build-kit's `projects.txt`); only the app is called Fanfold.
 
 ## Done lately
@@ -67,7 +66,7 @@ Later: M6, dot matrix and retro mode. Fix what the user finds on paper first.
 - mac-build-kit's README project table has no row for this project (that file has the user's uncommitted edits).
 
 ## Waiting on the user
-- Quit Fanfold so it can be rebuilt; then try a year and a week calendar, and a long quote with smaller letters.
+- Try a year and a week calendar, and a long quote with smaller letters.
 - What next: day calendars by the hour, or M6 (dot matrix and retro mode)?
 - Try Shift-click, the Arrange menu, and dragging a guide. (A ready-made card looked okay to them, 2026-12-24.)
 - Try Insert > Shape, and with nothing selected the Background part of the inspector.
