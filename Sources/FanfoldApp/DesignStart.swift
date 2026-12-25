@@ -48,10 +48,10 @@ struct DesignStart: View {
         VStack(spacing: 14) {
             Text("Ready-Made Designs").font(.title2.bold())
             Group {
-                if let library = store.library {
-                    if library.designs.isEmpty { missing } else { chooser(library) }
-                } else if case .copying = ArtStore.shared.state {
+                if case .copying = ArtStore.shared.state {
                     ProgressView("Copying the designs…")
+                } else if let library = store.library {
+                    if library.designs.isEmpty { missing } else { chooser(library) }
                 } else {
                     ProgressView("Reading the designs…")
                 }

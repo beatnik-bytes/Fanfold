@@ -3,7 +3,8 @@
 **Status:** Cards, banners, headlines in shapes, and the old app's borders and lines work in the app and in tests. Quarter-fold and half-fold cards printed and folded successfully (2026-12-24); banners and calendars not tried on paper yet.
 
 ## Now
-- Step 2 (ready-made designs): written, tested and committed, but not yet tried in the running app. The art must be copied again once, for the designs.
+- Step 2 (ready-made designs): written, tested and committed, and the chooser drawn offscreen looks right, but it isn't tried in the running app.
+  The designs are in Fanfold's art folder. `build/Fanfold.app` is from 3132489: rebuild with `./build.sh` once the user has quit it.
 - Nothing running. The folder is still `Printshop` (as in mac-build-kit's `projects.txt`); only the app is called Fanfold.
 
 ## Done lately
@@ -20,7 +21,7 @@
 - 56d560a M5: banners across or down, tiled with overlap and cut marks (`Banner.swift`); the old bulletin-board banner imports on its three sheets again.
 - 353ecc4 M4: greeting cards (`Imposition.swift`: panels, folds, sheets), headlines in 16 shapes (`Headline.swift`), View > Printed Sheets,
   document format version 4. October 2008's headline matches its PDF.
-- 85de9aa M3: art library; its art is a copy in `~/Library/Application Support/Fanfold/Art` (712 MB with borders, not in git or the DMG).
+- 85de9aa M3: art library; its art is a copy in `~/Library/Application Support/Fanfold/Art` (871 MB with borders and designs, not in git or the DMG).
 - cfa09f0 M2: `.psf` import (File > Import, the start sheet, `fanfold-tool import`), text with mixed looks, six-week grids, writing in neighboring
   days, line and outline thickness; document format version 3.
 
@@ -57,6 +58,7 @@ Later: M6, dot matrix and retro mode. Fix what the user finds on paper first.
 - mac-build-kit's README project table has no row for this project (that file has the user's uncommitted edits).
 
 ## Waiting on the user
+- Quit Fanfold so it can be rebuilt, then try Start From a Ready-Made Design.
 - Try Insert > Shape, and with nothing selected the Background part of the inspector.
 - Quarter-fold and half-fold cards both print right (2026-12-24, the half-fold on the Dell, a side at a time with the inside turned, now the
   default). Not tried: the other half-fold direction (the one tried seems to have been wide), and the Epson.
