@@ -82,6 +82,7 @@ struct EditorView: View {
             } message: {
                 Text((imported?.notes ?? []).joined(separator: "\n\n"))
             }
+            .sheet(isPresented: Bindable(state).showsQuotes) { QuoteChooser(editor: editor) }
             .sheet(isPresented: $showsStart) {
                 StartView { project in
                     if let project { package.project = project }

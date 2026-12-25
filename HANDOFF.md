@@ -3,11 +3,12 @@
 **Status:** Cards, banners, headlines in shapes, and the old app's borders and lines work in the app and in tests. Quarter-fold and half-fold cards printed and folded successfully (2026-12-24); banners and calendars not tried on paper yet.
 
 ## Now
-- Step 3 (align, group, guides): done, tested, and drawn offscreen, but not yet tried in the running app; `build/Fanfold.app` was rebuilt with it (7d823fd) and opened for the user.
-- Next is step 4, quotes and verses.
+- Step 4 (quotes and verses): done, tested, and drawn offscreen, but not tried in the running app; `build/Fanfold.app` is from 7d823fd, before it.
 - Nothing running. The folder is still `Printshop` (as in mac-build-kit's `projects.txt`); only the app is called Fanfold.
 
 ## Done lately
+- Insert > Quote or Verse (`QuoteLibrary.swift`, `QuoteChooser.swift`): the old app's 1,999, copied into the art folder with the rest; to a new box, in
+  place of the chosen box's text, or at the cursor.
 - Several objects at once (Shift-click, a box, Select All), align and distribute, groups (`Arranging.swift`; old projects' groups too), guides per panel,
   and edges that stick while resizing. Document format version 8. A group can't be resized or turned as one.
 - The chooser: "Start From a Ready-Made Design" in the start sheet (`DesignStart.swift`, `DesignLibrary.swift`): 1,030 designs by kind and name.
@@ -32,7 +33,7 @@ Agreed with the user 2026-12-24, in this order:
 1. Done: backgrounds and drawn shapes. The controls are untried in the running app.
 2. Done: ready-made designs. (`fanfold-tool check-designs FOLDER OUT ours`, `-c release`, measures them.)
 3. Done: align, group, snap to guides.
-4. Quotes and verses.
+4. Done: quotes and verses.
 5. Year and week calendars.
 Later: M6, dot matrix and retro mode. Fix what the user finds on paper first.
 
@@ -60,6 +61,7 @@ Later: M6, dot matrix and retro mode. Fix what the user finds on paper first.
 - mac-build-kit's README project table has no row for this project (that file has the user's uncommitted edits).
 
 ## Waiting on the user
+- Quit Fanfold so it can be rebuilt; then try Insert > Quote or Verse, also while typing in a box.
 - Try Shift-click, the Arrange menu, and dragging a guide. (A ready-made card looked okay to them, 2026-12-24.)
 - Try Insert > Shape, and with nothing selected the Background part of the inspector.
 - Quarter-fold and half-fold cards both print right (2026-12-24, the half-fold on the Dell, a side at a time with the inside turned, now the

@@ -674,6 +674,13 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
         view.textContainerInset = NSSize(width: 0, height: TextLayout.top(of: height, in: area, box.vertical) - area.minY)
     }
 
+    /// Puts words where the cursor is, or in place of the letters chosen.
+    func type(_ text: String) {
+        guard let view = textView else { return }
+        view.insertText(text, replacementRange: view.selectedRange())
+        saveText()
+    }
+
     /// Gives the project what has been typed so far.
     @objc func saveText() {
         NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(saveText), object: nil)

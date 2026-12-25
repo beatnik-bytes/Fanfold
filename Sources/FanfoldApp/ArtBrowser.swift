@@ -45,6 +45,7 @@ final class ArtStore {
             state = .unread
             await read()
             await DesignStore.shared.readAgain()
+            await QuoteStore.shared.readAgain()
         }
     }
 

@@ -305,6 +305,25 @@ final class CanvasTests: XCTestCase {
         XCTAssertEqual(bench.saved.project.objects.map { $0.frame.minY.rounded() }, [200, 300, 100])
     }
 
+    func testQuotesGoAtTheCursorOrInTheChosenBoxOrInANewOne() throws {
+        let bench = Bench(ProjectPackage(project: Project(objects: [square])))
+        let editor = Editor(package: Binding { bench.saved } set: { bench.saved = $0; bench.canvas.package = $0 }, state: bench.state, title: "Test")
+        bench.canvas.editor = editor
+        XCTAssertNil(editor.quotePlace)
+        try bench.click(square.frame.center, clicks: 2)
+        XCTAssertEqual(editor.quotePlace, .cursor)
+        bench.canvas.textView?.setSelectedRange(NSRange(location: 1, length: 0))
+        bench.canvas.type("a\nb")
+        XCTAssertEqual(bench.saved.text(of: .box(square.id)), "Ha\nbi")
+        bench.canvas.stopEditing()
+        XCTAssertEqual(editor.quotePlace, .selection)
+        editor.addQuote(String(repeating: "Long words. ", count: 20), at: .selection)
+        XCTAssertEqual(bench.saved[square.id].map { $0.frame.height > 100 }, true)
+        editor.addQuote("New", at: nil)
+        XCTAssertEqual(bench.saved.project.objects.count, 2)
+        XCTAssertEqual(bench.state.selection, bench.saved.project.objects.last?.id)
+    }
+
     func testGuidesAreDraggedStuckToAndTakenAway() throws {
         var package = ProjectPackage(project: Project(objects: [square]))
         package.project.guides[.front] = Guides(vertical: [300])

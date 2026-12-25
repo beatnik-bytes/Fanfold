@@ -19,6 +19,8 @@ final class EditorState {
     private(set) var showsSheets = false
     /// Whether the art library is beside the page.
     var showsArt = false
+    /// Whether a quote is being chosen.
+    var showsQuotes = false
     /// What of it is shown.
     var artKind = ArtLibrary.Kind.all
     /// Screen size against paper size; nil fits the page in the window.
@@ -82,6 +84,29 @@ struct Editor {
         let id = package.wrappedValue.addHeadline(on: panel)
         state.select(id)
         state.editing = .box(id)
+    }
+
+    /// Where a quote can go besides a box of its own.
+    enum QuotePlace { case cursor, selection }
+
+    var quotePlace: QuotePlace? {
+        if state.editing != nil { return .cursor }
+        guard let id = state.selection else { return nil }
+        return package.wrappedValue.text(of: .box(id)) == nil ? nil : .selection
+    }
+
+    /// Nil for a new text box.
+    func addQuote(_ text: String, at place: QuotePlace?) {
+        switch place {
+        case .cursor: FrontPage.shared.canvas?.type(text)
+        case .selection:
+            guard let id = state.selection else { return }
+            package.wrappedValue.setText(text, of: .box(id))
+            package.wrappedValue.growToFit(id)
+        case nil:
+            FrontPage.shared.canvas?.stopEditing()
+            state.select(package.wrappedValue.addVerse(text, on: panel))
+        }
     }
 
     func addPicture() {
@@ -243,6 +268,7 @@ struct EditorCommands: Commands {
             EditorItem("Art…") { $0.state.showArt(.all) }
             EditorItem("Border…") { $0.state.showArt(.borders) }
             EditorItem("Line…") { $0.state.showArt(.lines) }
+            EditorItem("Quote or Verse…") { $0.state.showsQuotes = true }
             EditorItem("Month Calendar") { $0.addCalendar() }
         }
         CommandMenu("Arrange") {

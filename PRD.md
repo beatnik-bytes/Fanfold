@@ -165,6 +165,9 @@ the chooser offers (`ours`): 0.056, mostly fonts that aren't here. Missing: soft
 - The third of an item's numbers in `.rmc` is its kind: 0 sign, 1 certificate, 2 letterhead, 4 month, 7 to 10 half-fold and 11 to 14 quarter-fold cards,
   21 banner, 111 and 112 embossed cards. 1,030 of the 5,805 are of these kinds, which are what the chooser offers (`DesignLibrary.swift`).
 
+**Quotes and verses (`.qvc`), 2026-12-24** (`rmc_quotes.py`): 1,999 `QVTX` in `QVHD`: offset of the title in `NAMS`, of the keywords in `QVKW` (a length, then
+zero-terminated words), the text's length, its category, and the text, in Windows letters. `CTQV` lists the categories like `CTGR`. Copied, never in git or the DMG.
+
 ## 6. Dot-matrix printing
 
 Realistic, and cheap to start: this macOS still includes Epson 9-pin, Epson 24-pin and Oki 9-pin drivers.
