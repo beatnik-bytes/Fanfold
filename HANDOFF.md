@@ -3,7 +3,8 @@
 **Status:** Cards, banners, headlines in shapes, and the old app's borders and lines work in the app and in tests. Quarter-fold and half-fold cards printed and folded successfully (2026-12-24); banners and calendars not tried on paper yet.
 
 ## Now
-- Step 3 (align, group, guides): done, tested, and drawn offscreen, but not yet tried in the running app; `build/Fanfold.app` is from 7682540, before it.
+- Step 3 (align, group, guides): done, tested, and drawn offscreen, but not yet tried in the running app; `build/Fanfold.app` was rebuilt with it (7d823fd) and opened for the user.
+- Next is step 4, quotes and verses.
 - Nothing running. The folder is still `Printshop` (as in mac-build-kit's `projects.txt`); only the app is called Fanfold.
 
 ## Done lately
@@ -59,7 +60,7 @@ Later: M6, dot matrix and retro mode. Fix what the user finds on paper first.
 - mac-build-kit's README project table has no row for this project (that file has the user's uncommitted edits).
 
 ## Waiting on the user
-- Quit Fanfold so it can be rebuilt; then try Shift-click, the Arrange menu, and dragging a guide. (A ready-made card looked okay to them, 2026-12-24.)
+- Try Shift-click, the Arrange menu, and dragging a guide. (A ready-made card looked okay to them, 2026-12-24.)
 - Try Insert > Shape, and with nothing selected the Background part of the inspector.
 - Quarter-fold and half-fold cards both print right (2026-12-24, the half-fold on the Dell, a side at a time with the inside turned, now the
   default). Not tried: the other half-fold direction (the one tried seems to have been wide), and the Epson.
