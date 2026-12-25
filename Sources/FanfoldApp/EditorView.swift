@@ -86,6 +86,9 @@ struct EditorView: View {
                 StartView { project in
                     if let project { package.project = project }
                     showsStart = false
+                } use: { design in
+                    package = design.package
+                    showsStart = false
                 } importOld: {
                     // This empty document was only a way here. (SwiftUI's dismiss does nothing to it.)
                     let empty = found.document

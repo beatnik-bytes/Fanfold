@@ -18,6 +18,10 @@ struct PrintShopRecord {
     static let photoPath = "\u{03}\u{16}\u{00}\u{03}"
     static let photoOutline = "\u{03}\u{16}\u{00}\u{04}"
     static let art = "\u{02}\u{16}\u{00}\u{01}"
+    /// A drawing behind the whole page, stored like the others.
+    static let backdrop = "\u{02}\u{16}\u{00}\u{08}"
+    /// The same, if it can be given another color.
+    static let plainBackdrop = "\u{02}\u{16}\u{00}\u{09}"
     static let line = "\u{02}\u{16}\u{00}\u{05}"
     static let border = "\u{02}\u{16}\u{00}\u{06}"
 

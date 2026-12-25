@@ -67,6 +67,10 @@ private func points(_ path: CGPath) -> [CGPoint] {
     short[20] = 10
     #expect(try PrintShopArt.unpack(Bytes(short + packed)).bytes == [7, 1, 2, 3, 4, 5, 1, 2, 3, 4])
     #expect(throws: PrintShopRecord.Failure.self) { try PrintShopArt.unpack(Bytes(header + packed.dropLast())) }
+    // Backdrops have two bytes more before it.
+    var backdrop = header
+    backdrop[12] = 2
+    #expect(try PrintShopArt.unpack(Bytes(backdrop + [9, 9] + packed)).bytes == result.bytes)
 }
 
 @Test func gradientsRunAlongTheirLine() throws {

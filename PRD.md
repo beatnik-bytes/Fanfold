@@ -87,7 +87,7 @@ Checked against the files here with the scripts in `research/`. "Known" was test
   RTF text; squares before the 1st and after the last day can have text too, and one can hold a picture.
 - Headline (`Head`): font, bold, color, text, and at 40 after the font its shape: 1 straight, 64 arch, 71 wave are the ones used, with their
   measures taken from the October 2008 PDF. The ink fills the frame. The old app's 43 horizontal shapes are the PICT 14102 of
-  `HeadlineResource.rsrc`; which numbers the others have is unknown. September's headlines look heavier in their previews, probably an outline.
+  `HeadlineResource.rsrc`; for the numbers, see below.
 
 **The original app.** Known: its installer payload unpacks completely (1,976 files, 736 MB, into `research/original/app`).
 
@@ -134,8 +134,8 @@ on the opposite side, which are stretched and not repeated), the size of each of
 
 **Ready-made designs (`.rmc`), opened 2026-12-23.** An item (`RMPF`) has its name's offset in `NAMS`, a number, a kind of project and a category, and a
 child `PROJ`: a whole `.psf` file, usually with `ZPD5` in place of `PSD5`: size, packed size, and a file in zlib's format that holds the `PSD5`.
-`fanfold-tool check-designs` imports them all and compares them with their previews; 277 of the 5,805 files in the collections don't open. The others
-still lack most headline shapes (38 numbers are used; 1, 4, 6, 25, 23 and 5 most), and the size of labels and envelopes.
+`fanfold-tool check-designs` imports them all and compares them with their previews; all 5,805 but one open. Median difference of those
+the chooser offers (`ours`): 0.056, mostly fonts that aren't here. Missing: soft edges, glows, shadows of pictures, some textures, the size of labels.
 
 **Pages, panels and shapes, solved 2026-12-24** (`PrintShopShape.swift`, `PrintShopImport.swift`; scripts `research/rmc*.py`).
 - `PSD5`: the name of the kind of project at 0xf8, its length before it ("Greeting Card Quarter Fold Tall"); 56 bytes after its end a card's panel size
@@ -149,9 +149,20 @@ still lack most headline shapes (38 numbers are used; 1, 4, 6, 25, 23 and 5 most
 - Photos (`03160001`): the part that shows at 6 (four floats: left, top, width, height), the file's length at 22, and the file (JPEG, TIFF, PNG). With
   length 0, `03160003` has the photo's path on the art CD; all 8,889 of these are there. `03160004` is the outline it is cut out along: steps and
   points as in `PATH`, in pixels of the part that shows, then the size in pixels they were measured on.
-- Headlines (`Head`), all 9,113 read to their end: 64 bytes after the font the letters' fill, then kind (1 or 2) and width in points of the outline
-  and its color; three more fills 36, 24 and 28 bytes after the one before; the text's length 26 bytes after the last (`rmc_heads3.py`).
-- `CDOC`: opacity in percent at 23. Clip art: with a 1 at byte 5 it is in one color, and the color comes after the drawing. Groups hold `COMP`s placed in them.
+  The points count from the bottom, and holes in the outline are open (even-odd).
+- Headlines (`Head`), all 9,113 read to their end. After the font, from there: kind at 0 (4 is written downward), bold at 2, shadow at 10 (1 or 2),
+  the shape's number at 40, whether it is stretched to its frame at 54, the letters' fill at 64 (0: they don't show). Then the outline: kind (1 none,
+  2 a line, 4 and 7 double, others soft or carved), width at 2, color at 4; three more fills 36, 24 and 28 bytes after the one before: the shadow's,
+  one unknown, and what is behind the words, which shows if the number right after it isn't 0. The text's length is 26 bytes after that fill.
+- Shape numbers: 1 straight; on a line, with the letters turned: 4 and 6 arches, 5 and 7 valleys, 23 and 24 half circles, 25 and 26 ripples; stretched:
+  32 to 39, 42, 43, 48, 64, 67, 68, 70, 71, 74, 75; 83 to 98 downward (`headlineShapes`). A few letters on a curve stand in the middle of a longer line.
+- `CDOC`: opacity in percent at 23, and as a fraction in its child `ACAT`, which is the one the designs use; 0 hides an object. Clip art: with a 1 at
+  byte 5 it is in one color, and the color comes after the drawing. Groups hold `COMP`s placed in them.
+- `VIEW/VWDT` has a record per effect; the first byte says whether it is on: `SFTS` shadow, `SFTG` glow, `SFTV` soft edges, `SFEO` photo changes. Not read.
+- `Backdrop`: `02160008`, and `02160009` if it can be recolored: clip art, with two more bytes before its data. Four have `02160003`, not read.
+- Banners don't say how long they were, but their picture has all of it: many are 2.5 sheets. `SpecialHeadline` is the one a new banner came with.
+- The third of an item's numbers in `.rmc` is its kind: 0 sign, 1 certificate, 2 letterhead, 4 month, 7 to 10 half-fold and 11 to 14 quarter-fold cards,
+  21 banner, 111 and 112 embossed cards. 1,030 of the 5,805 are of these kinds, which are what the chooser offers (`DesignLibrary.swift`).
 
 ## 6. Dot-matrix printing
 

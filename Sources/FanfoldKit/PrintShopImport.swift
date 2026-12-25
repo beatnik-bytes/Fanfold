@@ -177,19 +177,39 @@ private struct Reader {
 
         toPage = CGAffineTransform(translationX: numbers[2], y: numbers[3])
         let sheet = package.project.sheetSize
-        let all = try objects.map { try PrintShopPlace($0).bounds }.reduce(CGRect.null) { $0.union($1) }
-        if !all.isNull, all.width > sheet.width * 1.5 || all.height > sheet.height * 1.5 {
+        let all = try objects.filter { try !isPlaceholder($0) }.map { try PrintShopPlace($0).bounds }.reduce(CGRect.null) { $0.union($1) }
+        guard !all.isNull else { return }
+        // Projects that don't say what they are may be banners too, if they are much longer than their paper.
+        if format.name.contains("Banner") || format.name.isEmpty && (all.width > sheet.width * 1.5 || all.height > sheet.height * 1.5) {
             isBanner = true
-            let isAcross = all.width / sheet.width > all.height / sheet.height
+            let isAcross = format.name.isEmpty ? all.width / sheet.width > all.height / sheet.height : width > height, long = package.project.paper.size.height, short = package.project.paper.size.width
             package.project = Project(kind: .banner, paper: package.project.paper, orientation: isAcross ? .wide : .tall)
-            // As many sheets as it had.
-            let along = isAcross ? all.width : all.height
-            package.project.length = min(max(Int((along / package.project.paper.size.height - 0.1).rounded(.up)), 2), Project.longest)
-            let room = CGRect(origin: .zero, size: package.project.size(of: .front))
-            let scale = min(room.width / all.width, room.height / all.height)
-            toPage = CGAffineTransform(translationX: -all.midX, y: -all.midY).concatenating(CGAffineTransform(scaleX: scale, y: scale))
-                .concatenating(CGAffineTransform(translationX: room.midX, y: room.midY))
+            // It doesn't say how long it was, but its picture shows all of it. Otherwise, it was as many sheets as its objects reach; what sticks
+            // out a little doesn't count.
+            let end = (isAcross ? all.maxX + numbers[2] : all.maxY + numbers[3]) / long
+            let length = min(max(pictureShape(isAcross).map { $0 * short / long } ?? (end - 0.2).rounded(.up), 1), Double(Project.longest))
+            package.project.length = Int((length - 0.2).rounded(.up))
+            let whole = isAcross ? CGSize(width: long * length, height: short) : CGSize(width: short, height: long * length)
+            let room = CGRect(origin: .zero, size: package.project.size(of: .front)), scale = min(room.width / whole.width, room.height / whole.height)
+            toPage = CGAffineTransform(translationX: numbers[2] - whole.width / 2, y: numbers[3] - whole.height / 2)
+                .concatenating(CGAffineTransform(scaleX: scale, y: scale)).concatenating(CGAffineTransform(translationX: room.midX, y: room.midY))
         }
+    }
+
+    /// How many times as long as wide the old app's own small picture is.
+    private func pictureShape(_ isAcross: Bool) -> Double? {
+        guard let picture = file["TMBN"]?.data, let start = try? picture.long(0), start > 0, let jpeg = try? picture.slice(4, start),
+              let source = CGImageSourceCreateWithData(Data(jpeg.bytes) as CFData, nil),
+              let facts = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = facts[kCGImagePropertyPixelWidth] as? Double, let height = facts[kCGImagePropertyPixelHeight] as? Double,
+              width > 0, height > 0, (width > height) == isAcross else { return nil }
+        return isAcross ? width / height : height / width
+    }
+
+    /// The headline that a new banner of the old app came with, never filled in. Its designs hide it, or cover it with others.
+    private func isPlaceholder(_ object: PrintShopRecord) throws -> Bool {
+        guard try object.data.string(4, object.data.count - 4).contains("SpecialHeadline"), let headline = object["Head"] else { return false }
+        return try Self.words(of: headline.data).text == "Headline"
     }
 
     private func place(_ object: PrintShopRecord, within: CGAffineTransform = .identity) throws -> PrintShopPlace {
@@ -207,10 +227,16 @@ private struct Reader {
     }
 
     private mutating func readObject(_ object: PrintShopRecord, within: CGAffineTransform = .identity, depth: Int = 0) throws {
+        guard try !isPlaceholder(object) else { return }
         let kind = try object.data.string(4, object.data.count - 4)
         let place = try place(object, within: within), outside = opacity
         defer { opacity = outside }
         if let settings = object["CDOC"]?.data, settings.count >= 27 { opacity *= min(Double(try settings.long(23)) / 100, 1) }
+        if let part = object["CDOC"]?["ACAT"]?.data, part.count >= 4 { opacity *= min(max(try part.float(0), 0), 1) }
+        // Its first byte says whether the effect is on.
+        if object["VIEW"]?["VWDT"]?["SFTV"]?.data.bytes.first == 1 { otherParts.insert("soft edges") }
+        // Designs hide what they don't need this way.
+        guard opacity > 0 else { return }
         Trace.importing.log("\(kind) at \(place.frame.integral), turned \(place.rotation)")
         if kind == "Monthly Calendar", object["Calb"] != nil {
             try readCalendar(object, place)
@@ -220,7 +246,7 @@ private struct Reader {
             try readHeadline(headline.data, place)
         } else if object[PrintShopRecord.photo] != nil {
             try readPhoto(object, place)
-        } else if let art = object[PrintShopRecord.art] {
+        } else if let art = object[PrintShopRecord.art] ?? object[PrintShopRecord.backdrop] ?? object[PrintShopRecord.plainBackdrop] {
             readArt(art.data, place)
         } else if let border = object[PrintShopRecord.border] {
             readBorder(border.data, place, isLine: false, thickness: kind == "Border" ? Border.pageThickness : Border.smallThickness)
@@ -362,18 +388,76 @@ private struct Reader {
         return context.makeImage()
     }
 
-    /// The shapes these projects use, by the old app's numbers.
-    private static let headlineShapes: [Int: Headline.Shape] = [1: .straight, 64: .arch, 71: .wave]
+    /// By the old app's numbers. Some that are rarely used are only nearly the same as ours.
+    private static let headlineShapes: [Int: Headline.Shape] = [
+        1: .straight, 4: .bow, 5: .sag, 6: .hoop, 7: .cradle, 23: .halfCircle, 24: .halfCircleDown, 25: .ripple, 26: .rippleBack,
+        32: .shrink, 33: .grow, 36: .funnel, 37: .tower, 38: .pinch, 39: .rise, 42: .bulge, 43: .fall, 48: .shrink, 64: .arch, 67: .bridge, 68: .valley,
+        70: .wave, 71: .wave, 73: .wave, 74: .waveBack, 75: .waveBack,
+    ]
+
+    /// After the font: a flag for bold at 2, the kind of shadow at 10, the shape at 40, and at 64 the letters' fill. Then the kind of outline, its
+    /// width and color, and three more fills: the shadow's, one not understood, and what is behind the headline. The text is last.
+    /// A headline's text, and where the outline of its letters and the fill behind them are. The fill shows if the number after it isn't 0.
+    private static func words(of data: Bytes) throws -> (text: String, outline: Int, behind: Int) {
+        let start = 4 + (try data.long(0)), outline = start + 64 + (try PrintShopFill.read(data, at: start + 64).length)
+        let third = outline + 36 + (try PrintShopFill.read(data, at: outline + 36).length) + 24
+        let behind = third + (try PrintShopFill.read(data, at: third).length) + 28
+        let end = behind + (try PrintShopFill.read(data, at: behind).length) + 26
+        var text = try data.string(end + 4, try data.long(end))
+        text = text.replacing("\r\n", with: "\n").replacing("\r", with: "\n")
+        while text.last?.isNewline == true { text.removeLast() }
+        return (text, outline, behind)
+    }
 
     private mutating func readHeadline(_ data: Bytes, _ place: PrintShopPlace) throws {
         let start = 4 + (try data.long(0))
-        let text = try data.string(start + 216, try data.long(start + 212))
+        var (text, outline, behind) = try Self.words(of: data)
+        let letters = try PrintShopFill.read(data, at: start + 64), shadow = try PrintShopFill.read(data, at: outline + 36), back = try PrintShopFill.read(data, at: behind)
         guard !text.isEmpty else { return }
-        let style = TextStyle(family: family(try data.string(4, start - 4)), bold: try data.short(start + 2) & 1 != 0,
-                              color: try data.color(start + 68), alignment: .center)
+        var headline = Headline(style: TextStyle(family: family(try data.string(4, start - 4)), bold: try data.short(start + 2) & 1 != 0, alignment: .center))
+        // 2 is a line; 4 and 7 are two, of which this is the inner one. The others are soft or carved edges.
+        let edge = try data.short(outline)
+        var isHidden = false
+        if [2, 4, 7].contains(edge) {
+            headline.outline = try data.color(outline + 4)
+            headline.outlineWidth = min(max(Double(try data.short(outline + 2)), 0.5), 10)
+        }
+        switch letters.fill {
+        case .color(let color): headline.style.color = color
+        case .blend(let blend):
+            headline.style.color = blend.stops.first?.color ?? .black
+            // Ours goes down only.
+            if (45..<135).contains(blend.angle) { headline.bottomColor = blend.stops.last?.color }
+            if (225..<315).contains(blend.angle) { (headline.style.color, headline.bottomColor) = (blend.stops.last?.color ?? .black, blend.stops.first?.color) }
+        case .texture: otherParts.insert("texture of a headline")
+        // Only its outline showed, if it had one.
+        case .none: if edge == 1 { isHidden = true } else { headline.style.color = try data.color(outline + 4) }
+        }
+        if (1...2).contains(try data.short(start + 10)) {
+            if case .color(let color) = shadow.fill { headline.shadow = color } else { headline.shadow = .black }
+        }
         let shape = Self.headlineShapes[try data.short(start + 40)]
-        if shape == nil { headlines.append(text) }
-        add(place, .headline(Headline(text: text, style: style, shape: shape ?? .straight)))
+        if try data.short(start) == 4 {
+            // Written downward, a letter below the other.
+            text = text.filter { !$0.isWhitespace }.map(String.init).joined(separator: "\n")
+        } else if let shape {
+            headline.shape = shape
+        } else {
+            headlines.append(text)
+        }
+        headline.text = text
+        if try data.short(behind + back.length) != 0, let fill = try fill(back.fill, data.slice(behind, back.length), size: place.frame.size) { add(place, .shape(DrawnShape(.rectangle, fill: fill))) }
+        guard !isHidden || headline.shadow != nil else { return }
+        // Unless it was to be stretched, its letters are as wide as their font has them, in the middle of its frame.
+        var place = place
+        if try data.short(start + 54) == 0, place.size.width > 0, place.size.height > 0, place.across > 0 {
+            let width = place.size.height * place.down * headline.naturalShape / place.across
+            let new = width < place.size.width ? CGSize(width: width, height: place.size.height)
+                : CGSize(width: place.size.width, height: place.size.width * place.across / headline.naturalShape / place.down)
+            place.transform = CGAffineTransform(translationX: (place.size.width - new.width) / 2, y: (place.size.height - new.height) / 2).concatenating(place.transform)
+            place.size = new
+        }
+        add(place, .headline(headline))
     }
 
     // MARK: Calendars
@@ -501,14 +585,14 @@ private struct Reader {
         }
     }
 
-    /// Nil if the whole rectangle shows. The points are in pixels; the size they are measured on follows them.
+    /// Nil if the whole rectangle shows. The points are in pixels, upward from the bottom left corner; the size they are measured on follows them.
     private func readOutline(_ object: PrintShopRecord, isMirrored: Bool) -> ShapeSteps? {
         guard let data = object[PrintShopRecord.photoOutline]?.data else { return nil }
         do {
             let (steps, end) = try PrintShopShape.steps(data)
             let (width, height) = (Double(try data.long(end)), Double(try data.long(end + 4)))
             guard (1...100_000).contains(width), (1...100_000).contains(height) else { return nil }
-            let outline = steps.mapped { CGPoint(x: $0.x / width, y: isMirrored ? 1 - $0.y / height : $0.y / height) }
+            let outline = steps.mapped { CGPoint(x: $0.x / width, y: isMirrored ? $0.y / height : 1 - $0.y / height) }
             return outline.isWholeRectangle ? nil : outline
         } catch {
             Trace.importing.log("outline of a photo: \(error)")

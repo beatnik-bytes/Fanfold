@@ -489,6 +489,14 @@ private extension Headline.Shape {
     var label: String {
         switch self {
         case .waveBack: "Wave Back"
+        case .bow: "Gentle Curve, Upright Letters"
+        case .sag: "Gentle Curve Down, Upright Letters"
+        case .hoop: "Curve, Upright Letters"
+        case .cradle: "Curve Down, Upright Letters"
+        case .halfCircle: "Half Circle"
+        case .halfCircleDown: "Half Circle Down"
+        case .ripple: "Ripple"
+        case .rippleBack: "Ripple Back"
         default: rawValue.capitalized
         }
     }

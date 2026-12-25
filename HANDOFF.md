@@ -3,13 +3,14 @@
 **Status:** Cards, banners, headlines in shapes, and the old app's borders and lines work in the app and in tests. Quarter-fold and half-fold cards printed and folded successfully (2026-12-24); banners and calendars not tried on paper yet.
 
 ## Now
-- Step 2 (ready-made designs): named and cut-out photos done. Now headlines: `PrintShopImport.readHeadline` must read the fill's length, outline
-  and more shapes (layout in PRD section 5). Then the 277 designs that don't open, then the chooser.
+- Step 2 (ready-made designs): written, tested and committed, but not yet tried in the running app. The art must be copied again once, for the designs.
 - Nothing running. The folder is still `Printshop` (as in mac-build-kit's `projects.txt`); only the app is called Fanfold.
 
 ## Done lately
+- The chooser: "Start From a Ready-Made Design" in the start sheet (`DesignStart.swift`, `DesignLibrary.swift`): 1,030 designs by kind and name.
+- Old headlines with their curves, blends, outlines, shadows and downward writing; opacity, backdrops, hidden objects, cut-outs the right way up,
+  banners as long as they were. All designs but one open. Median difference of the chooser's from their previews: 0.056. Document format version 7.
 - Photos that old projects only name come from the copied art CD (`PhotoFolder.swift`), cut out along their outlines and mirrored where they were.
-  Median difference of all designs from their previews: 0.177 before, 0.118 now.
 - Backgrounds (color, blend, picture; per card panel) and drawn shapes (`Fill.swift`, `DrawnShape.swift`), in the inspector, Insert > Shape and the
   toolbar; document format version 6. Imports have shapes, groups, blends, opacity, recolored art, the old order, and cards with their three panels.
 - One Side at a Time printing for half-fold cards (`TwoSidedPrinting.swift`), the inside turned by default; banners no longer ask for two-sided
@@ -26,13 +27,15 @@
 ## Next
 Agreed with the user 2026-12-24, in this order:
 1. Done: backgrounds and drawn shapes. The controls are untried in the running app.
-2. M7b: the 5,051 ready-made designs and a chooser (PRD section 5 for what they lack; measure with `fanfold-tool check-designs`, `-c release`).
+2. M7b: ready-made designs: try the chooser in the app. (`fanfold-tool check-designs FOLDER OUT ours`, `-c release`, measures them.)
 3. Align, group, snap to guides.
 4. Quotes and verses.
 5. Year and week calendars.
 Later: M6, dot matrix and retro mode. Fix what the user finds on paper first.
 
 ## Open leads
+- Designs still differ in: soft edges (`SFTV`), glows and shadows of pictures, textures in headlines, a "-" headline used as a line (too thick).
+  `research/rmc_objects.py NAME` shows a design's objects, `rmc_banners.py` banner lengths.
 - Dragging from the art panel to the page is only tested in parts (what is dragged, and what the page does with it), not with a real mouse.
 - Of 246 borders, three kinds have no example to compare with: middle pieces, pieces that aren't turned over, and the one-piece ones.
 - Checks: `swift test` (Swift Testing for the library, XCTest for the canvas: Swift Testing's runner can quit with success partway when AppKit
@@ -45,7 +48,7 @@ Later: M6, dot matrix and retro mode. Fix what the user finds on paper first.
   the tests name their own since 2026-12-23.
 - `research/test.sh` runs both test sets at once; `research/mutate.py` breaks the sources one way at a time to see whether tests notice.
 - Old-file scripts in `research/`: `psf.py` (tree, survey), `psf_story.py`, `psf_fonts.py`, `psf_objects.py`, `psf_calb.py`, `psf_heads.py`.
-  `border_uses.py` finds designs with borders. Not handled: several looks inside one paragraph of a text box (no sample has it), drawn shapes.
+  `border_uses.py` finds designs with borders. Not handled: several looks inside one paragraph of a text box (no sample has it).
 - NewZurica, the old calendars' font, is in `research/original/app/`; not installed here, so Helvetica is used, as in the 2008 PDF.
 - SwiftUI refreshes grayed menu items only when their menu opens, so their keys stay dead: our commands are never gray.
 - Dragging in a color picker makes an undo step per change.

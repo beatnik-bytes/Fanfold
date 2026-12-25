@@ -4,14 +4,16 @@ import SwiftUI
 /// What a new document asks first.
 struct StartView: View {
     let start: (Project?) -> Void
+    let use: (PrintShopImport) -> Void
     let importOld: () -> Void
-    private enum Step { case kind, card, banner }
+    private enum Step { case kind, card, banner, design }
     @State private var step = Step.kind
 
     var body: some View {
         switch step {
         case .card: CardStart(back: { step = .kind }, start: start)
         case .banner: BannerStart(back: { step = .kind }, start: start)
+        case .design: DesignStart(back: { step = .kind }, use: use)
         case .kind:
             VStack(spacing: 20) {
                 Text("What would you like to make?").font(.title2.bold())
@@ -24,7 +26,10 @@ struct StartView: View {
                     tile("Banner", "Sheets taped end to end", "flag") { step = .banner }
                     tile("Sign", "One blank page", "doc") { start(nil) }
                 }
-                Button("Open an Old Print Shop Project…", action: importOld)
+                HStack(spacing: 12) {
+                    Button("Start From a Ready-Made Design…") { step = .design }
+                    Button("Open an Old Print Shop Project…", action: importOld)
+                }
             }
             .padding(28)
         }

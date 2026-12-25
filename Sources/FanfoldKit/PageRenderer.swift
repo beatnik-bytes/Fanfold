@@ -146,7 +146,8 @@ public struct PageRenderer {
             context.setFillColor(color.cgColor)
             return context.fillPath()
         }
-        context.clip()
+        // A photo cut out along an outline can have holes in it.
+        if case .picture = fill { context.clip(using: .evenOdd) } else { context.clip() }
         switch fill {
         case .color: break
         case .blend(let blend): blend.draw(in: frame, context)

@@ -31,7 +31,7 @@ final class ArtStore {
         panel.canChooseFiles = true
         panel.allowedContentTypes = [.applicationBundle, .folder]
         panel.allowsMultipleSelection = true
-        panel.message = "Choose The Print Shop 2 and its art CD, or a folder that has them. Their art is copied; about 700 MB with all the photos."
+        panel.message = "Choose The Print Shop 2 and its art CD, or a folder that has them. Their art is copied; about 900 MB with all the photos and ready-made designs."
         panel.prompt = "Copy Art"
         guard panel.runModal() == .OK else { return }
         let sources = panel.urls
@@ -44,6 +44,7 @@ final class ArtStore {
             }
             state = .unread
             await read()
+            await DesignStore.shared.readAgain()
         }
     }
 

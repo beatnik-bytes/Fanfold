@@ -10,20 +10,28 @@ private struct Checked {
 
 /// Imports every ready-made project in a folder's collections and compares it with the picture the old app made of it. `word` is one that
 /// the project's name or a note about it has, or `=shape`, `=border`, `=line`,
-/// `=blend` or `=background` for projects that have one and no missing photo.
+/// `=blend` or `=background` for projects that have one and no missing photo, or `name:A|B` for those with A or B in their name (much faster), or `ours` for
+/// the kinds of project that Fanfold makes.
 func checkDesigns(in folder: URL, to output: URL, named word: String?) throws {
     let files = (FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL } ?? [])
         .filter { $0.pathExtension.lowercased() == "rmc" }.sorted { $0.path < $1.path }
     var projects: [(name: String, data: Data)] = []
     for file in files {
         let data = try Data(contentsOf: file, options: .mappedIfSafe)
-        for design in try PrintShopDesigns(data).designs {
+        for design in try PrintShopDesigns(data).designs where word != "ours" || DesignLibrary.Kind(number: design.numbers[2]) != nil {
             projects.append(("\(file.deletingPathExtension().lastPathComponent)/\(design.name)", data[(data.startIndex + design.start)..<(data.startIndex + design.start + design.length)]))
         }
     }
+    // Several names, without importing the rest.
+    var word = word == "ours" ? nil : word
+    if let names = word, names.hasPrefix("name:") {
+        let parts = names.dropFirst(5).split(separator: "|")
+        projects.removeAll { project in !parts.contains { project.name.localizedCaseInsensitiveContains($0) } }
+        word = nil
+    }
     nonisolated(unsafe) var results: [Checked] = [], failures: [String: [String]] = [:]
     let lock = NSLock(), all = projects, photos = PhotoFolder(in: ArtLibrary.folder)
-    DispatchQueue.concurrentPerform(iterations: all.count) { index in
+    DispatchQueue.concurrentPerform(iterations: all.count) { [word] index in
         autoreleasepool {
             let (name, data) = all[index]
             do {

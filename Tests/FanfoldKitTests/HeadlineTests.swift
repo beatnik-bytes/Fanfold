@@ -134,3 +134,34 @@ private func ink(_ headline: Headline, rows: Int, columns: Int) -> [[Double]] {
     while !isDone.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(5)) }
     #expect(TextLayout.hasFamily("Lucida Grande") && !TextLayout.hasFamily("No Such Font"))
 }
+
+/// Bars along a half circle: upright in the middle, and lying down at both ends, where stretched letters would still stand.
+@Test func lettersTurnAlongACircle() {
+    let square = CGRect(x: 0, y: 0, width: 200, height: 100)
+    func bounds(_ shape: Headline.Shape) -> [CGRect] {
+        var all: [CGRect] = [], points: [CGPoint] = []
+        Headline(text: String(repeating: "l", count: 45), shape: shape).path(in: square).applyWithBlock { element in
+            if element.pointee.type == .closeSubpath {
+                let (xs, ys) = (points.map(\.x), points.map(\.y))
+                all.append(CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!))
+                points = []
+            } else { points.append(element.pointee.points[0]) }
+        }
+        return all
+    }
+    for (shape, middle) in [(Headline.Shape.halfCircle, 0.0), (.halfCircleDown, 100.0)] {
+        let bars = bounds(shape)
+        #expect(bars.count == 45)
+        #expect(bars[0].width > 2 * bars[0].height && bars[44].width > 2 * bars[44].height && bars[22].height > 2 * bars[22].width, "\(shape) \(bars)")
+        #expect(middle == 0 ? bars[22].minY < 15 : bars[22].maxY > 85)
+        #expect(bars[0].midX < bars[22].midX && bars[22].midX < bars[44].midX)
+    }
+    #expect(bounds(.straight).allSatisfy { $0.height > $0.width })
+}
+
+@Test func fewLettersAreSmallOnACurve() {
+    let square = CGRect(x: 0, y: 0, width: 200, height: 100)
+    func ink(_ text: String) -> CGRect { Headline(text: text, shape: .hoop).path(in: square).boundingBoxOfPath }
+    let few = ink("HOT"), many = ink("HAVE A VERY HAPPY BIRTHDAY")
+    #expect(few.width < 80 && abs(few.midX - 100) < 3 && many.width > 170)
+}

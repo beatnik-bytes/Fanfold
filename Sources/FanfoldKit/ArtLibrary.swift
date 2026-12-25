@@ -64,15 +64,18 @@ public final class ArtLibrary: Sendable {
         return files.filter { ["grc", "brc", "lnc"].contains($0.pathExtension.lowercased()) }.sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
-    /// Copies the collections and the photos found anywhere in `sources`. What isn't there is kept from before, so the old app and its CD can
+    /// Copies the collections, the ready-made designs and the photos found anywhere in `sources`. What isn't there is kept from before, so the old app and its CD can
     /// be copied one after the other. The folder is replaced only once all is copied.
     public static func copy(from sources: [URL], to folder: URL = folder) throws {
         let manager = FileManager.default
         var found: [String: URL] = [:]
         for file in sources.flatMap(collections) { found[file.lastPathComponent] = found[file.lastPathComponent] ?? file }
+        for file in sources.flatMap(DesignLibrary.collections) where found[file.lastPathComponent] == nil && DesignLibrary.isUseful(file) {
+            found[file.lastPathComponent] = file
+        }
         let photos = sources.lazy.compactMap(PhotoFolder.root).first
         guard !found.isEmpty || photos != nil else { throw Failure.noArt }
-        for file in collections(in: folder) { found[file.lastPathComponent] = found[file.lastPathComponent] ?? file }
+        for file in collections(in: folder) + DesignLibrary.collections(in: folder) { found[file.lastPathComponent] = found[file.lastPathComponent] ?? file }
         try manager.createDirectory(at: folder.deletingLastPathComponent(), withIntermediateDirectories: true)
         let new = folder.deletingLastPathComponent().appending(path: "Art-\(UUID().uuidString)", directoryHint: .isDirectory)
         defer { try? manager.removeItem(at: new) }

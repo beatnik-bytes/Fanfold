@@ -237,19 +237,49 @@ private func picture(width: Int, height: Int, _ type: NSBitmapImageRep.FileType,
     #expect(isGreen(475, 125) && !isGreen(425, 125) && !isGreen(475, 175) && !isGreen(425, 175))
 }
 
-@Test(arguments: [(1, Headline.Shape.straight), (64, .arch), (71, .wave), (9, nil)])
-func headlinesKeepTheirPlaceAndShape(_ number: Int, _ shape: Headline.Shape?) throws {
-    var data = Old.long(14) + Old.padded("Lucida Grande", 14) + Data(count: 212) + Old.long(13) + Old.padded("December 2006", 22)
-    data[18 + 2] = 1
-    data[18 + 40] = UInt8(number)
-    data.replaceSubrange((18 + 68)..<(18 + 74), with: [0xff, 0xff, 0, 0, 0x0e, 0x0e])
+/// A headline record. `fill`, `shadow` and `back` are fills, of any length.
+private func headline(_ text: String, shape: Int = 1, kind: Int = 0, bold: Bool = false, shadowKind: Int = 0, stretched: Bool = true, fill: Data, outline: Data = Data([1, 0]) + Data(count: 34),
+                      shadow: Data = Data([1, 0]) + Data(count: 8), back: Data = Data(count: 4), showsBack: Bool = true) -> Data {
+    var look = Data(count: 64)
+    (look[0], look[2], look[10], look[40]) = (UInt8(kind), bold ? 1 : 0, UInt8(shadowKind), UInt8(shape))
+    look[54] = stretched ? 1 : 0
+    let font = Old.long(14) + Old.padded("Lucida Grande", 14)
+    let fills = fill + outline + shadow + Data(count: 24) + Data([1, 0]) + Data(count: 8) + Data(count: 28) + back
+    return font + look + fills + Data([showsBack ? 6 : 0]) + Data(count: 25) + Old.long(text.utf8.count + 1) + Data(text.utf8) + Data(count: 9)
+}
+
+private func color(_ red: UInt8, _ green: UInt8, _ blue: UInt8) -> Data { Data([1, 0, 0, 0, red, red, green, green, blue, blue]) }
+
+private func readHeadline(_ data: Data) throws -> (Headline, PageObject, [String]) {
     let frame = CGRect(x: 100, y: 10, width: 400, height: 80)
     let old = try imported(Old.file([Old.object("Headline", frame, [Old(name: "Head", data: data)])]))
-    guard let object = old.package.project.objects.first, case .headline(let headline) = object.content else { throw CancellationError() }
-    #expect(object.frame.size == frame.size)
+    guard let object = old.package.project.objects.last, case .headline(let headline) = object.content else { throw CancellationError() }
+    #expect(frame.insetBy(dx: -0.01, dy: -0.01).contains(object.frame))
+    return (headline, object, old.notes)
+}
+
+@Test(arguments: [(1, Headline.Shape.straight), (4, .bow), (24, .halfCircleDown), (64, .arch), (71, .wave), (9, nil)])
+func headlinesKeepTheirPlaceAndShape(_ number: Int, _ shape: Headline.Shape?) throws {
+    let (headline, _, notes) = try readHeadline(headline("December 2006", shape: number, bold: true, fill: color(255, 0, 14)))
     #expect(headline.text == "December 2006" && headline.style.bold && headline.style.color == RGBA(red: 255, green: 0, blue: 14))
-    #expect(headline.shape == shape ?? .straight)
-    #expect(old.notes.contains { $0.contains("December 2006") } == (shape == nil))
+    #expect(headline.shape == shape ?? .straight && headline.outline == nil && headline.shadow == nil)
+    #expect(notes.contains { $0.contains("December 2006") } == (shape == nil))
+}
+
+@Test func headlinesKeepTheirBlendOutlineAndShadow() throws {
+    // From red to blue, upward as the old app counts, so its first color is at the bottom.
+    var blend = Data([2, 0, 0, 0, 3, 0]) + Data(count: 8) + Old.floats([.pi / 2]) + Data(count: 62) + Old.long(2)
+    for (red, blue, place) in [(255, 0, 0.0), (0, 255, 1.0)] as [(UInt8, UInt8, Double)] {
+        blend += Data([red, red, 0, 0, blue, blue]) + Old.floats([0.5, place])
+    }
+    let outline = Data([2, 0, 3, 0, 0, 0, 255, 255, 0, 0]) + Data(count: 26)
+    let (headline, _, _) = try readHeadline(headline("Hi", shadowKind: 2, fill: blend, outline: outline, shadow: color(9, 9, 9), back: color(1, 2, 3)))
+    #expect(headline.text == "Hi" && headline.style.color == RGBA(red: 0, green: 0, blue: 255) && headline.bottomColor == RGBA(red: 255, green: 0, blue: 0))
+    #expect(headline.outline == RGBA(red: 0, green: 255, blue: 0) && headline.outlineWidth == 3 && headline.shadow == RGBA(red: 9, green: 9, blue: 9))
+}
+
+@Test func headlinesWrittenDownwardStayThatWay() throws {
+    #expect(try readHeadline(headline("New Year", shape: 91, kind: 4, fill: color(0, 0, 0))).0.text == "N\ne\nw\nY\ne\na\nr")
 }
 
 @Test func bannersKeepTheirSheets() throws {
@@ -261,10 +291,39 @@ func headlinesKeepTheirPlaceAndShape(_ number: Int, _ shape: Headline.Shape?) th
     // Three sheets, as before, less what overlaps.
     let project = old.package.project, scale = 2196.0 / 2376
     #expect(project.kind == .banner && project.length == 3 && project.orientation == .wide && project.size(of: .front) == CGSize(width: 2196, height: 576))
-    #expect(close(object.frame, CGRect(x: 0, y: 288 - 297 * scale, width: 2196, height: 594 * scale)))
+    #expect(close(object.frame, CGRect(x: 0, y: 288 - 306 * scale, width: 2196, height: 594 * scale)))
     guard case .text(let box) = object.content else { throw CancellationError() }
     #expect(abs(box.style.size - 75 * scale) < 0.1)
     #expect(old.notes.contains { $0.contains("overlap") })
+}
+
+@Test func bannersAreTheirSheetsWhateverSticksOut() throws {
+    let words = headline("Sale", fill: color(0, 0, 0)), unused = headline("Headline", fill: color(0, 0, 0))
+    let old = try imported(Old.file(wide: true, format: "Banner", [
+        Old.object("SpecialHeadline", CGRect(x: 72, y: 100, width: 2000, height: 200), [Old(name: "Head", data: unused)]),
+        Old.object("Headline", CGRect(x: 792, y: -50, width: 832, height: 700), [Old(name: "Head", data: words)]),
+    ]))
+    // Two sheets, though it reaches 40 points further, and not the headline that was never filled in.
+    let project = old.package.project, scale = project.size(of: .front).width / 1584
+    #expect(project.kind == .banner && project.length == 2 && project.objects.count == 1)
+    let middle = project.size(of: .front).width / 2
+    #expect(close(project.objects[0].frame, CGRect(x: middle, y: 288 - 356 * scale, width: 832 * scale, height: 700 * scale)))
+}
+
+@Test func bannersAreAsLongAsInTheirPicture() throws {
+    let picture = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 324, pixelsHigh: 100, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                                colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)?.representation(using: .png, properties: [:]))
+    let words = Old.object("Headline", CGRect(x: 0, y: 0, width: 2300, height: 612), [Old(name: "Head", data: headline("Sale", fill: color(0, 0, 0)))])
+    let project = try imported(Old.file(wide: true, preview: picture, format: "Banner", [words])).package.project
+    // Two and a half sheets, in the middle of three.
+    let room = project.size(of: .front), scale = room.height / 612, frame = try #require(project.objects.first).frame
+    #expect(project.length == 3 && abs(frame.minX - (room.width - 3.24 * 612 * scale) / 2) < 0.1 && abs(frame.height - room.height) < 0.1)
+}
+
+@Test func signsThatStickOutAreNotBanners() throws {
+    let art = Old.object("Headline", CGRect(x: -300, y: 100, width: 1400, height: 200), [Old(name: "Head", data: headline("Sale", fill: color(0, 0, 0)))])
+    let project = try imported(Old.file(format: "Sign Tall", [art])).package.project
+    #expect(project.kind == .sign && close(project.objects[0].frame, CGRect(x: -300, y: 100, width: 1400, height: 200)))
 }
 
 @Test func whatIsLeftOutIsReported() throws {
@@ -346,4 +405,57 @@ private let realFiles = ((try? FileManager.default.contentsOfDirectory(at: realF
     #expect(designs.map(\.name) == ["Second", "First"])
     for design in designs { #expect(collection[design.start..<(design.start + design.length)] == good.data) }
     #expect(PrintShopDesigns.preview(good.data) == Data([1, 2, 3, 4, 5]))
+}
+
+@Test func headlinesKeepTheirLines() throws {
+    #expect(try readHeadline(headline("shish kabob\rparty\r\nnow\r\n", fill: color(0, 0, 0))).0.text == "shish kabob\nparty\nnow")
+}
+
+@Test func onlyStretchedHeadlinesFillTheirFrame() throws {
+    #expect(try readHeadline(headline("Hi", fill: color(0, 0, 0))).1.frame == CGRect(x: 100, y: 10, width: 400, height: 80))
+    let (words, object, _) = try readHeadline(headline("Hi", stretched: false, fill: color(0, 0, 0)))
+    #expect(abs(object.frame.height - 80) < 0.01 && abs(object.frame.width - 80 * words.naturalShape) < 0.01 && abs(object.frame.midX - 300) < 0.01)
+}
+
+@Test func readyMadeDesignsAreCopiedFoundAndOpened() throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    /// Names one after the other, and for each project where its name is, six numbers (the third is its kind) and its file.
+    func collection(_ designs: [(name: String, kind: UInt8)]) -> Data {
+        var names = Data()
+        let projects = designs.map { design in
+            defer { names += Data(design.name.utf8) + [0] }
+            let file = Old.file([Old.object("Headline", CGRect(x: 100, y: 10, width: 400, height: 80), [Old(name: "Head", data: headline(design.name, fill: color(0, 0, 0)))])])
+            return Old(name: "RMPF", data: Old.long(names.count) + Data([0, 0, 0, 0, design.kind, 0]) + Data(count: 14), children: [Old(name: "PROJ", data: file)])
+        }
+        return Old(name: "", children: [Old(name: "CONT", children: [Old(name: "RMHD", data: Data(count: 4), children: projects), Old(name: "NAMS", data: names)])]).bytes()
+    }
+    let app = folder.appending(path: "Old.app/Contents", directoryHint: .isDirectory), own = folder.appending(path: "Own/Art", directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+    try collection([("Yard Sale", 0), ("Birthday - Clown", 11), ("Birthday - A Label", 74), ("April Birthdays", 21)]).write(to: app.appending(path: "A.rmc"))
+    try collection([("CD Cover", 74)]).write(to: app.appending(path: "B.rmc"))
+    try ArtLibrary.copy(from: [app], to: own)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: own.path) == ["A.rmc"])
+
+    let library = DesignLibrary(own)
+    #expect(library.designs.map(\.name) == ["April Birthdays", "Birthday - Clown", "Yard Sale"])
+    #expect(library.search("birth").map(\.kind) == [.banner, .card] && library.search("birth", kind: .card).map(\.name) == ["Birthday - Clown"])
+    #expect(library.search("label").isEmpty)
+    let sale = try #require(library.search("sale").first), project = try library.project(sale).package.project
+    guard case .headline(let words) = project.objects.first?.content else { throw CancellationError() }
+    #expect(words.text == "Yard Sale")
+    #expect(DesignLibrary(folder.appending(path: "nothing")).designs.isEmpty)
+}
+
+@Test func headlinesWithoutAnyColorAreLeftOut() throws {
+    let none = Data(count: 4), line = Data([2, 0, 1, 0, 9, 9, 8, 8, 7, 7]) + Data(count: 26)
+    let hidden = Old.object("Headline", CGRect(x: 100, y: 10, width: 400, height: 80), [Old(name: "Head", data: headline("Hi", fill: none))])
+    #expect(try imported(Old.file([hidden])).package.project.objects.isEmpty)
+    #expect(try readHeadline(headline("Hi", fill: none, outline: line)).0.outline == RGBA(red: 9, green: 8, blue: 7))
+}
+
+@Test(arguments: [true, false]) func fillsBehindHeadlinesCanBeOff(_ isShown: Bool) throws {
+    let words = headline("Hi", fill: color(0, 0, 0), back: color(1, 2, 3), showsBack: isShown)
+    let old = try imported(Old.file([Old.object("Headline", CGRect(x: 100, y: 10, width: 400, height: 80), [Old(name: "Head", data: words)])]))
+    #expect(old.package.project.objects.count == (isShown ? 2 : 1))
 }

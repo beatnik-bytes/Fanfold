@@ -227,6 +227,13 @@ func oldCardsKeepTheirPanels(_ name: String, _ fold: Fold, _ orientation: Projec
         Old.object("Path", frame, [bar]),
     ]))
     #expect(old.package.project.objects.map(\.opacity) == [0.1, 0.25, 1])
+
+    // Or as a fraction, in a record of its own.
+    func fraction(_ part: Double) -> Old {
+        Old.object("Path", frame, [Old(name: "CDOC", data: Data(count: 23) + Old.long(100, 0), children: [Old(name: "ACAT", data: Old.floats([part]))]), bar])
+    }
+    let shown = try PrintShopImport(Old.file([fraction(0.25), fraction(0), fraction(1)])).package.project.objects
+    #expect(shown.map(\.opacity) == [0.25, 1])
 }
 
 @Test(arguments: [1, 0] as [UInt8]) func oneColorDrawingsTakeTheirNewColor(_ canChange: UInt8) throws {
@@ -240,6 +247,10 @@ func oldCardsKeepTheirPanels(_ name: String, _ fold: Fold, _ orientation: Projec
     let edge = try pixel(old.package, 110, 110)
     #expect(edge == (canChange == 1 ? [255, 0, 0] : [0, 0, 0]))
     #expect(try pixel(old.package, 150, 150) == [255, 255, 255])
+    for name in [PrintShopRecord.backdrop, PrintShopRecord.plainBackdrop] {
+        let behind = try PrintShopImport(Old.file([Old.object("Backdrop", CGRect(x: 0, y: 0, width: 612, height: 792), [Old(name: name, data: record)])]))
+        #expect(behind.package.project.objects.count == 1)
+    }
 }
 
 /// Red on the left and blue on the right, 40 by 20.
@@ -263,9 +274,9 @@ private func isNear(_ a: [Int], _ b: [Int]) -> Bool { zip(a, b).allSatisfy { abs
     let name = Data("Animals\\cat.jpg".utf8) + [0]
     let parts = [Old(name: PrintShopRecord.photo, data: Data(count: 2) + Old.long(100) + Old.floats([0, 0, 1, 1]) + Old.long(0)),
                  Old(name: PrintShopRecord.photoPath, data: Old.long(name.count) + name)]
-    // The half of it above the line from the top right to the bottom left.
+    // Upward from the bottom left corner: the half of it above the line from the top right to the bottom left.
     var triangle = Old.long(4) + Data([0, 0, 2, 0, 2, 0, 1, 0, 4, 0])
-    triangle += Old.long(3) + Old.floats([0, 0, 40, 0, 0, 20])
+    triangle += Old.long(3) + Old.floats([0, 20, 40, 20, 0, 0])
     triangle += Old.long(40, 20) + Data(count: 41)
     let outline = Old(name: PrintShopRecord.photoOutline, data: triangle)
     let file = Old.file([Old.object("PSD Photo", CGRect(x: 100, y: 100, width: 200, height: 100), parts),
@@ -283,4 +294,16 @@ private func isNear(_ a: [Int], _ b: [Int]) -> Bool { zip(a, b).allSatisfy { abs
 
     let without = try PrintShopImport(file)
     #expect(without.package.project.objects.isEmpty && without.notes.joined().contains("art CD"))
+}
+
+@Test func picturesKeepTheHolesOfTheirOutline() throws {
+    // A square with a smaller one in it, which goes around the same way.
+    func square(_ a: Double, _ b: Double) -> [ShapeSteps.Step] {
+        [.move(CGPoint(x: a, y: a)), .line(CGPoint(x: b, y: a)), .line(CGPoint(x: b, y: b)), .line(CGPoint(x: a, y: b)), .close]
+    }
+    var package = ProjectPackage()
+    let added = package.addFill(try twoColors(), type: "jpg"), fill = try #require(added)
+    package.project.objects = [PageObject(frame: CGRect(x: 100, y: 100, width: 200, height: 100), content: .shape(DrawnShape(ShapeSteps(square(0, 1) + square(0.25, 0.75)), fill: fill)))]
+    #expect(isNear(try pixel(package, 110, 150), [255, 0, 0]))
+    #expect(try pixel(package, 200, 150) == [255, 255, 255])
 }

@@ -77,7 +77,8 @@ public struct PrintShopArt {
             ring[place] = byte
             place = (place + 1) % window
         }
-        var from = 16 + table
+        // Backdrops have two more bytes before their data, and say so.
+        var from = 16 + table + (try data.short(12))
         let bytes = data.bytes
         while result.count < size {
             guard from < bytes.count else { throw damaged("ends early") }
