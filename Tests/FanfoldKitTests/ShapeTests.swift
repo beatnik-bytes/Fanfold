@@ -79,7 +79,7 @@ private func shape(_ shape: DrawnShape, _ frame: CGRect = CGRect(x: 100, y: 100,
                                                    content: .shape(DrawnShape(.star, fill: package.project.backgrounds[.front])))])
     #expect(try ProjectPackage(fileWrapper: package.fileWrapper()).media.count == 1)
     let id = try #require(package.project.objects.first?.id)
-    #expect(package.clipping(of: id)?.media.count == 1)
+    #expect(package.clipping(of: [id])?.media.count == 1)
 }
 
 @Test func customShapesAreSavedAsText() throws {
@@ -306,4 +306,11 @@ private func isNear(_ a: [Int], _ b: [Int]) -> Bool { zip(a, b).allSatisfy { abs
     package.project.objects = [PageObject(frame: CGRect(x: 100, y: 100, width: 200, height: 100), content: .shape(DrawnShape(ShapeSteps(square(0, 1) + square(0.25, 0.75)), fill: fill)))]
     #expect(isNear(try pixel(package, 110, 150), [255, 0, 0]))
     #expect(try pixel(package, 200, 150) == [255, 255, 255])
+}
+
+@Test func oldGroupsStayGroups() throws {
+    let bar = path(rectangle, corners, fill: color(255, 0, 0), line: Data(count: 4), width: 1), frame = CGRect(x: 0, y: 0, width: 100, height: 100)
+    let part = Old.object("Path", frame, [bar])
+    let objects = try PrintShopImport(Old.file([Old.object("Group", frame, [part, Old.object("Group", frame, [part, part])]), part])).package.project.objects
+    #expect(objects.count == 4 && Set(objects[..<3].map(\.group)).count == 1 && objects[0].group != nil && objects[3].group == nil)
 }

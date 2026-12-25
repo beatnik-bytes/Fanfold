@@ -262,6 +262,66 @@ final class CanvasTests: XCTestCase {
         XCTAssertTrue(near(bench.saved[square.id]?.frame.origin, CGPoint(x: 38, y: 280)))
     }
 
+    func testSeveralAreChosenMovedAndDeleted() throws {
+        func box(_ x: Double, _ y: Double) -> PageObject { PageObject(frame: CGRect(x: x, y: y, width: 40, height: 40), content: .text(TextBox(text: "a", fill: .red))) }
+        let objects = [box(100, 100), box(200, 100), box(100, 300)], ids = objects.map(\.id)
+        let bench = Bench(ProjectPackage(project: Project(objects: objects)))
+        func frames() -> [CGPoint] { bench.saved.project.objects.map { CGPoint(x: $0.frame.minX.rounded(), y: $0.frame.minY.rounded()) } }
+        // A box around the first two, starting on the empty page.
+        try bench.drag(from: CGPoint(x: 80, y: 80), to: CGPoint(x: 260, y: 160))
+        XCTAssertEqual(bench.state.chosen, Array(ids[..<2]))
+        XCTAssertNil(bench.state.selection)
+        try bench.drag(from: CGPoint(x: 120, y: 120), to: CGPoint(x: 127, y: 133), .command)
+        XCTAssertEqual(frames(), [CGPoint(x: 107, y: 113), CGPoint(x: 207, y: 113), CGPoint(x: 100, y: 300)])
+        XCTAssertEqual(bench.state.chosen, Array(ids[..<2]))
+        // A plain click chooses the one; Shift adds and takes away.
+        try bench.click(CGPoint(x: 120, y: 120))
+        XCTAssertEqual(bench.state.chosen, [ids[0]])
+        try bench.mouse(.leftMouseDown, CGPoint(x: 120, y: 320), .shift)
+        try bench.mouse(.leftMouseUp, CGPoint(x: 120, y: 320), .shift)
+        XCTAssertEqual(bench.state.chosen, [ids[0], ids[2]])
+        try bench.key(String(UnicodeScalar(NSRightArrowFunctionKey)!), code: 124)
+        XCTAssertEqual(frames(), [CGPoint(x: 108, y: 113), CGPoint(x: 207, y: 113), CGPoint(x: 101, y: 300)])
+        bench.canvas.delete(nil)
+        XCTAssertEqual(bench.saved.project.objects.map(\.id), [ids[1]])
+        bench.canvas.selectAll(nil)
+        XCTAssertEqual(bench.state.chosen, [ids[1]])
+    }
+
+    func testAGroupIsChosenWholeAndOpensWithADoubleClick() throws {
+        func box(_ x: Double) -> PageObject { PageObject(frame: CGRect(x: x, y: 100, width: 40, height: 40), content: .text(TextBox(text: "a", fill: .red))) }
+        let objects = [box(100), box(200), box(300)], ids = objects.map(\.id)
+        var package = ProjectPackage(project: Project(objects: objects))
+        package.group(Array(ids[..<2]))
+        let bench = Bench(package)
+        try bench.drag(from: CGPoint(x: 120, y: 120), to: CGPoint(x: 120, y: 220), .command)
+        XCTAssertEqual(bench.state.chosen, Array(ids[..<2]))
+        XCTAssertEqual(bench.saved.project.objects.map { $0.frame.minY.rounded() }, [200, 200, 100])
+        try bench.click(CGPoint(x: 220, y: 220), clicks: 2)
+        XCTAssertEqual(bench.state.editing, .box(ids[1]))
+        bench.canvas.stopEditing()
+        // Now that one moves alone.
+        try bench.drag(from: CGPoint(x: 220, y: 220), to: CGPoint(x: 220, y: 320), .command)
+        XCTAssertEqual(bench.saved.project.objects.map { $0.frame.minY.rounded() }, [200, 300, 100])
+    }
+
+    func testGuidesAreDraggedStuckToAndTakenAway() throws {
+        var package = ProjectPackage(project: Project(objects: [square]))
+        package.project.guides[.front] = Guides(vertical: [300])
+        let bench = Bench(package)
+        try bench.drag(from: CGPoint(x: 300, y: 500), to: CGPoint(x: 250, y: 520))
+        XCTAssertEqual(bench.saved.project.guides[.front], Guides(vertical: [250]))
+        XCTAssertTrue(bench.state.chosen.isEmpty)
+        // The object's right edge, at 180, comes within reach of it, and then its corner.
+        try bench.drag(from: CGPoint(x: 140, y: 180), to: CGPoint(x: 207, y: 240))
+        XCTAssertEqual(bench.saved[square.id]?.frame.maxX, 250)
+        let bottomLeft = try XCTUnwrap(bench.saved[square.id]?.position(of: .bottomRight))
+        try bench.drag(from: bottomLeft, to: CGPoint(x: 253, y: 400))
+        XCTAssertEqual(bench.saved[square.id]?.frame.maxX, 250)
+        try bench.drag(from: CGPoint(x: 250, y: 600), to: CGPoint(x: -20, y: 600))
+        XCTAssertNil(bench.saved.project.guides[.front])
+    }
+
     func testHandlesResizeAndArrowsNudge() throws {
         let bench = Bench(ProjectPackage(project: Project(objects: [square])))
         try bench.click(CGPoint(x: 140, y: 170))
@@ -310,7 +370,7 @@ final class CanvasTests: XCTestCase {
         let pasteboard = ownPasteboard()
         defer { pasteboard.releaseGlobally() }
         let library = ProjectPackage(project: Project(objects: [border]), media: ["a.pdf": Data([1])])
-        pasteboard.setData(try JSONEncoder().encode(XCTUnwrap(library.clipping(of: border.id))), forType: CanvasView.objectType)
+        pasteboard.setData(try JSONEncoder().encode(XCTUnwrap(library.clipping(of: [border.id]))), forType: CanvasView.objectType)
         // As when dragged from the art library, a picture of it comes along for other apps.
         pasteboard.setData(Data([1]), forType: .pdf)
         XCTAssertTrue(bench.canvas.registeredDraggedTypes.contains(CanvasView.objectType))

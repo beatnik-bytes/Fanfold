@@ -3,11 +3,12 @@
 **Status:** Cards, banners, headlines in shapes, and the old app's borders and lines work in the app and in tests. Quarter-fold and half-fold cards printed and folded successfully (2026-12-24); banners and calendars not tried on paper yet.
 
 ## Now
-- Step 2 (ready-made designs): written, tested and committed, and the chooser drawn offscreen looks right, but it isn't tried in the running app.
-  The designs are in Fanfold's art folder. `build/Fanfold.app` was rebuilt from 7682540 and opened for the user to try.
+- Step 3 (align, group, guides): done, tested, and drawn offscreen, but not yet tried in the running app; `build/Fanfold.app` is from 7682540, before it.
 - Nothing running. The folder is still `Printshop` (as in mac-build-kit's `projects.txt`); only the app is called Fanfold.
 
 ## Done lately
+- Several objects at once (Shift-click, a box, Select All), align and distribute, groups (`Arranging.swift`; old projects' groups too), guides per panel,
+  and edges that stick while resizing. Document format version 8. A group can't be resized or turned as one.
 - The chooser: "Start From a Ready-Made Design" in the start sheet (`DesignStart.swift`, `DesignLibrary.swift`): 1,030 designs by kind and name.
 - Old headlines with their curves, blends, outlines, shadows and downward writing; opacity, backdrops, hidden objects, cut-outs the right way up,
   banners as long as they were. All designs but one open. Median difference of the chooser's from their previews: 0.056. Document format version 7.
@@ -28,8 +29,8 @@
 ## Next
 Agreed with the user 2026-12-24, in this order:
 1. Done: backgrounds and drawn shapes. The controls are untried in the running app.
-2. M7b: ready-made designs: try the chooser in the app. (`fanfold-tool check-designs FOLDER OUT ours`, `-c release`, measures them.)
-3. Align, group, snap to guides.
+2. Done: ready-made designs. (`fanfold-tool check-designs FOLDER OUT ours`, `-c release`, measures them.)
+3. Done: align, group, snap to guides.
 4. Quotes and verses.
 5. Year and week calendars.
 Later: M6, dot matrix and retro mode. Fix what the user finds on paper first.
@@ -58,7 +59,7 @@ Later: M6, dot matrix and retro mode. Fix what the user finds on paper first.
 - mac-build-kit's README project table has no row for this project (that file has the user's uncommitted edits).
 
 ## Waiting on the user
-- Try Start From a Ready-Made Design (opened for them 2026-12-24).
+- Quit Fanfold so it can be rebuilt; then try Shift-click, the Arrange menu, and dragging a guide. (A ready-made card looked okay to them, 2026-12-24.)
 - Try Insert > Shape, and with nothing selected the Background part of the inspector.
 - Quarter-fold and half-fold cards both print right (2026-12-24, the half-fold on the Dell, a side at a time with the inside turned, now the
   default). Not tried: the other half-fold direction (the one tried seems to have been wide), and the Epson.

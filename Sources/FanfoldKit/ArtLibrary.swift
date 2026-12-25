@@ -168,13 +168,13 @@ public final class ArtLibrary: Sendable {
     /// A small border or a short line, to drag to a page.
     public func clipping(_ item: ArtItem) throws -> Clipping {
         let decoration = try decoration(item), isLine = item.kind == .lines
-        return Clipping(object: PageObject(frame: CGRect(x: 0, y: isLine ? 60 : 0, width: 200, height: isLine ? 30 : 150), content: decoration.content),
+        return Clipping(objects: [PageObject(frame: CGRect(x: 0, y: isLine ? 60 : 0, width: 200, height: isLine ? 30 : 150), content: decoration.content)],
                         media: decoration.media)
     }
 
     private func sample(_ item: ArtItem) throws -> ProjectPackage {
         let clipping = try clipping(item)
-        return ProjectPackage(project: Project(objects: [clipping.object]), media: clipping.media)
+        return ProjectPackage(project: Project(objects: clipping.objects), media: clipping.media)
     }
 
     /// Whether only the small preview of a photo is here, which prints blurry.

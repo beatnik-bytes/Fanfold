@@ -22,13 +22,13 @@ struct EditorView: View {
                 ArtBrowser(kind: Bindable(state).artKind) { editor.addArt($0) }.frame(width: 290)
                 Divider()
             }
-            Canvas(package: $package, editor: editor, state: state, panel: state.panel, selection: state.selection, day: state.day,
+            Canvas(package: $package, editor: editor, state: state, panel: state.panel, chosen: state.chosen, day: state.day,
                    editing: state.editing, zoom: state.zoom)
                 // Over the page, not in place of it: the menus act on the page.
                 .overlay { if state.showsSheets { SheetPreview(package: package) } }
         }
             .inspector(isPresented: $showsInspector) {
-                Inspector(package: $package, state: state)
+                Inspector(package: $package, state: state, editor: editor)
                     .inspectorColumnWidth(min: 250, ideal: 280)
             }
             .toolbar {

@@ -8,7 +8,7 @@ struct Canvas: NSViewRepresentable {
     let editor: Editor
     let state: EditorState
     let panel: Panel
-    let selection: UUID?
+    let chosen: [UUID]
     let day: String?
     let editing: TextTarget?
     let zoom: Double?
@@ -91,14 +91,21 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
     var editor: Editor?
 
     private enum Drag {
-        case move(from: CGPoint, PageObject)
+        /// `clicked` is chosen alone if the mouse doesn't move.
+        case move(from: CGPoint, [PageObject], clicked: [UUID])
         case resize(Handle, PageObject)
+        /// Around things to choose, added to those chosen before.
+        case around(from: CGPoint, before: [UUID])
+        case guide(goesDown: Bool, Int)
     }
 
     private var drag: Drag?
-    /// The dragged object as it is now; the project gets it when the mouse is released, as one step to undo.
-    private(set) var draft: PageObject?
-    private var guides: Snapping.Result?
+    /// The dragged objects as they are now; the project gets them when the mouse is released, as one step to undo.
+    private(set) var drafts: [PageObject] = []
+    /// The same for a dragged guide: all of this panel's.
+    private var guideDraft: Guides?
+    private var lines: Snapping.Result?
+    private var box: CGRect?
 
     private(set) var textView: NSTextView?
     private var textTarget: TextTarget?
@@ -126,6 +133,8 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
     /// A card's front, if the project was a card and undo made it something else.
     private var panel: Panel { package.project.panels.contains(state.panel) ? state.panel : .front }
     private var selected: PageObject? { state.selection.flatMap { package[$0] } }
+    private var chosen: [PageObject] { state.chosen.compactMap { package[$0] } }
+    private var guides: Guides { guideDraft ?? package.project.guides[panel] ?? Guides() }
     private var points: CGFloat { 1 / max(enclosingScrollView?.magnification ?? 1, 0.01) }
 
     override func viewWillMove(toWindow new: NSWindow?) {
@@ -175,7 +184,7 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
         context.restoreGState()
 
         var shown = package
-        if let draft { shown[draft.id] = draft }
+        for draft in drafts { shown[draft.id] = draft }
         var renderer = PageRenderer(shown)
         renderer.pixel = convertFromBacking(NSSize(width: 1, height: 1)).width
         context.saveGState()
@@ -184,8 +193,17 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
         context.restoreGState()
         drawFolds(context)
         for (target, frame) in renderer.overflows(on: panel) where target != textTarget { drawOverflowMark(in: frame, context) }
-        if let object = draft ?? selected { drawSelection(of: object, context) }
         drawGuides(context)
+        let marked = drafts.isEmpty ? chosen : drafts
+        if marked.count == 1 { drawSelection(of: marked[0], context) } else { drawOutlines(of: marked, context) }
+        drawLines(context)
+        if let box {
+            context.setFillColor(NSColor.controlAccentColor.withAlphaComponent(0.15).cgColor)
+            context.fill(box)
+            context.setStrokeColor(NSColor.controlAccentColor.cgColor)
+            context.setLineWidth(points)
+            context.stroke(box)
+        }
     }
 
     /// Where the inside of a card is folded or a banner's sheets are joined; not printed.
@@ -241,12 +259,31 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
         }
     }
 
+    private func drawOutlines(of objects: [PageObject], _ context: CGContext) {
+        context.setStrokeColor(NSColor.controlAccentColor.cgColor)
+        context.setLineWidth(1.5 * points)
+        for object in objects {
+            context.addLines(between: [Handle.topLeft, .topRight, .bottomRight, .bottomLeft].map { object.position(of: $0) })
+            context.closePath()
+            context.strokePath()
+        }
+    }
+
+    /// The user's own guides reach over the edge of the page.
     private func drawGuides(_ context: CGContext) {
-        guard let guides else { return }
+        context.setStrokeColor(NSColor.systemTeal.cgColor)
+        context.setLineWidth(points)
+        for x in guides.vertical { context.strokeLineSegments(between: [CGPoint(x: x, y: bounds.minY), CGPoint(x: x, y: bounds.maxY)]) }
+        for y in guides.horizontal { context.strokeLineSegments(between: [CGPoint(x: bounds.minX, y: y), CGPoint(x: bounds.maxX, y: y)]) }
+    }
+
+    /// What a dragged object sticks to.
+    private func drawLines(_ context: CGContext) {
+        guard let lines else { return }
         context.setStrokeColor(NSColor.systemPink.cgColor)
         context.setLineWidth(points)
-        if let x = guides.vertical { context.strokeLineSegments(between: [CGPoint(x: x, y: 0), CGPoint(x: x, y: page.height)]) }
-        if let y = guides.horizontal { context.strokeLineSegments(between: [CGPoint(x: 0, y: y), CGPoint(x: page.width, y: y)]) }
+        if let x = lines.vertical { context.strokeLineSegments(between: [CGPoint(x: x, y: 0), CGPoint(x: x, y: page.height)]) }
+        if let y = lines.horizontal { context.strokeLineSegments(between: [CGPoint(x: 0, y: y), CGPoint(x: page.width, y: y)]) }
     }
 
     // MARK: Mouse
@@ -269,42 +306,82 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
             drag = .resize(handle, object)
             return
         }
-        guard let object = package.object(at: point, on: panel) else {
-            state.select(nil)
-            needsDisplay = true
+        defer { needsDisplay = true }
+        if let guide = guide(at: point) {
+            drag = guide
             return
         }
-        let day = day(at: point, in: object)
-        state.select(object.id, day: day)
-        if event.clickCount == 2 {
-            editSelection()
-        } else if day == nil {
-            // A calendar moves by its title, not by its days, where a slip of the hand would shift the whole month.
-            drag = .move(from: point, object)
+        let isAdding = event.modifierFlags.contains(.shift)
+        guard let object = package.object(at: point, on: panel) else {
+            if !isAdding { state.select(nil) }
+            drag = .around(from: point, before: state.chosen)
+            return
         }
-        needsDisplay = true
+        // One object of a group is chosen by a double click, and stays so.
+        let unit = state.selection == object.id ? [object.id] : package.unit(of: object.id)
+        if isAdding {
+            let isChosen = state.chosen.contains(object.id)
+            state.select(isChosen ? state.chosen.filter { !unit.contains($0) } : state.chosen + unit.filter { !state.chosen.contains($0) })
+            if !isChosen { drag = .move(from: point, chosen, clicked: state.chosen) }
+        } else if event.clickCount == 2 {
+            state.select(object.id, day: day(at: point, in: object))
+            editSelection()
+        } else if unit.count > 1 || state.chosen.count > 1 && state.chosen.contains(object.id) {
+            if !state.chosen.contains(object.id) { state.select(unit) }
+            drag = .move(from: point, chosen, clicked: unit)
+        } else {
+            let day = day(at: point, in: object)
+            state.select(object.id, day: day)
+            // A calendar moves by its title, not by its days, where a slip of the hand would shift the whole month.
+            if day == nil { drag = .move(from: point, [object], clicked: unit) }
+        }
+    }
+
+    private func guide(at point: CGPoint) -> Drag? {
+        func nearest(_ places: [Double], _ place: CGFloat) -> Int? {
+            places.indices.filter { abs(places[$0] - place) <= 3 * points }.min { abs(places[$0] - place) < abs(places[$1] - place) }
+        }
+        return nearest(guides.vertical, point.x).map { .guide(goesDown: true, $0) } ?? nearest(guides.horizontal, point.y).map { .guide(goesDown: false, $0) }
     }
 
     override func mouseDragged(with event: NSEvent) {
         let point = place(of: event)
         switch drag {
-        case .move(let start, let object):
-            let offset = CGPoint(x: point.x - start.x, y: point.y - start.y)
-            guard draft != nil || hypot(offset.x, offset.y) > 3 * points else { return }
-            var moved = object
-            moved.frame = object.frame.offsetBy(dx: offset.x, dy: offset.y)
-            guides = nil
-            if !event.modifierFlags.contains(.command), object.rotation == 0 {
-                let others = package.objects(on: panel).filter { $0.id != object.id && $0.rotation == 0 }.map(\.frame)
-                let snapped = Snapping(page: page, margin: package.project.margin, others: others + halves).snap(moved.frame, within: 5 * points)
-                moved.frame = snapped.frame
-                guides = snapped
+        case .move(let start, let objects, _):
+            var offset = CGPoint(x: point.x - start.x, y: point.y - start.y)
+            guard !drafts.isEmpty || hypot(offset.x, offset.y) > 3 * points else { return }
+            lines = nil
+            if !event.modifierFlags.contains(.command), objects.count > 1 || objects.first?.rotation == 0 {
+                let all = objects.map(\.bounds).reduce(CGRect.null) { $0.union($1) }.offsetBy(dx: offset.x, dy: offset.y)
+                let snapped = snapping(without: objects.map(\.id)).snap(all, within: 5 * points)
+                offset = CGPoint(x: offset.x + snapped.frame.minX - all.minX, y: offset.y + snapped.frame.minY - all.minY)
+                lines = snapped
             }
-            draft = moved
+            drafts = objects.map { object in
+                var moved = object
+                moved.frame = object.frame.offsetBy(dx: offset.x, dy: offset.y)
+                return moved
+            }
         case .resize(let handle, let object):
             var keepsShape = event.modifierFlags.contains(.shift)
             if case .picture = object.content { keepsShape.toggle() }
-            draft = object.resized(handle, to: point, keepingShape: keepsShape)
+            lines = nil
+            if !event.modifierFlags.contains(.command), object.rotation == 0 {
+                let result = snapping(without: [object.id]).resize(object, handle, to: point, keepingShape: keepsShape, within: 5 * points)
+                (drafts, lines) = ([result.object], result.lines)
+            } else {
+                drafts = [object.resized(handle, to: point, keepingShape: keepsShape)]
+            }
+        case .around(let start, let before):
+            let box = CGRect(x: min(start.x, point.x), y: min(start.y, point.y), width: abs(point.x - start.x), height: abs(point.y - start.y))
+            self.box = box
+            // All of an object must be inside, or a border around the page would always be chosen too.
+            let inside = package.objects(on: panel).filter { box.contains($0.bounds) }.flatMap { package.unit(of: $0.id) }
+            state.select((before + inside).reduce(into: []) { if !$0.contains($1) { $0.append($1) } })
+        case .guide(let goesDown, let index):
+            var guides = package.project.guides[panel] ?? Guides()
+            if goesDown { guides.vertical[index] = point.x } else { guides.horizontal[index] = point.y }
+            guideDraft = guides
         case nil: return
         }
         autoscroll(with: event)
@@ -312,11 +389,26 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
     }
 
     override func mouseUp(with event: NSEvent) {
-        if let draft, draft != package[draft.id] {
-            change("move or resize") { $0[draft.id] = draft }
+        if drafts.contains(where: { $0 != package[$0.id] }) {
+            let drafts = drafts
+            change("move or resize") { package in for draft in drafts { package[draft.id] = draft } }
+        } else if drafts.isEmpty, case .move(_, _, let clicked) = drag, state.chosen.count > 1 {
+            state.select(clicked)
         }
-        (drag, draft, guides) = (nil, nil, nil)
+        if var guides = guideDraft {
+            // Off the page is away.
+            guides.vertical.removeAll { !(0...page.width).contains($0) }
+            guides.horizontal.removeAll { !(0...page.height).contains($0) }
+            let panel = panel
+            change("move guide") { $0.project.guides[panel] = guides.isEmpty ? nil : guides }
+        }
+        (drag, drafts, guideDraft, lines, box) = (nil, [], nil, nil, nil)
         needsDisplay = true
+    }
+
+    private func snapping(without ids: [UUID]) -> Snapping {
+        let others = package.objects(on: panel).filter { !ids.contains($0.id) && $0.rotation == 0 }.map(\.frame)
+        return Snapping(page: page, margin: package.project.margin, others: others + package.project.halves(of: panel), guides: guides)
     }
 
     /// Every change to the project from the canvas.
@@ -358,63 +450,64 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
 
     /// Arrows go from day to day in a calendar, and otherwise nudge the object.
     private func arrow(_ x: Double, _ y: Double, days: Int) {
-        guard let object = selected else { return }
-        if case .calendar(let calendar) = object.content, let day = state.day {
+        if let object = selected, case .calendar(let calendar) = object.content, let day = state.day {
             state.day = calendar.day(after: day, by: days) ?? day
             update()
-        } else {
-            change("nudge") { $0[object.id]?.frame = object.frame.offsetBy(dx: x, dy: y) }
+        } else if !chosen.isEmpty {
+            let ids = state.chosen
+            change("nudge") { $0.move(ids, by: CGPoint(x: x, y: y)) }
         }
-    }
-
-    /// The halves of a card's inside, to center things in.
-    private var halves: [CGRect] {
-        guard panel == .inside else { return [] }
-        let sheet = CGRect(origin: .zero, size: page), isTall = package.project.orientation == .tall
-        let (a, b) = sheet.divided(atDistance: (isTall ? page.width : page.height) / 2, from: isTall ? .minXEdge : .minYEdge)
-        return [a, b]
     }
 
     private func selectNext(_ step: Int) {
         let ids = package.objects(on: panel).map(\.id)
         guard !ids.isEmpty else { return }
-        let index = state.selection.flatMap(ids.firstIndex(of:)).map { ($0 + step + ids.count) % ids.count }
+        let index = state.chosen.last.flatMap(ids.firstIndex(of:)).map { ($0 + step + ids.count) % ids.count }
         state.select(ids[index ?? (step > 0 ? 0 : ids.count - 1)])
         update()
     }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         switch item.action {
-        case #selector(copy(_:)), #selector(cut(_:)), #selector(delete(_:)): selected != nil
+        case #selector(copy(_:)), #selector(cut(_:)), #selector(delete(_:)): !chosen.isEmpty
         default: true
         }
     }
 
     @objc func delete(_ sender: Any?) {
-        guard let object = selected else { return }
-        if let day = state.day, case .calendar(let calendar) = object.content {
+        if let object = selected, let day = state.day, case .calendar(let calendar) = object.content {
             // Empties the day; the month itself goes only when no day is chosen.
             guard !calendar[day: day].text.isEmpty else { return }
             change("clear day") { $0.setText("", of: .day(object.id, day)) }
         } else {
-            state.select(nil)
-            change("delete") { $0[object.id] = nil }
+            remove("delete")
         }
     }
 
+    private func remove(_ name: String) {
+        let ids = chosen.map(\.id)
+        guard !ids.isEmpty else { return }
+        state.select(nil)
+        change(name) { package in for id in ids { package[id] = nil } }
+    }
+
+    override func selectAll(_ sender: Any?) {
+        state.select(package.objects(on: panel).map(\.id))
+        update()
+    }
+
     @objc func copy(_ sender: Any?) {
-        guard let object = selected, let clipping = package.clipping(of: object.id), let data = try? JSONEncoder().encode(clipping)
+        guard let clipping = package.clipping(of: state.chosen), let data = try? JSONEncoder().encode(clipping)
         else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setData(data, forType: Self.objectType)
-        if let text = package.text(of: .box(object.id)) { NSPasteboard.general.setString(text, forType: .string) }
+        let text = clipping.objects.compactMap { package.text(of: .box($0.id)) }.joined(separator: "\n")
+        if !text.isEmpty { NSPasteboard.general.setString(text, forType: .string) }
     }
 
     @objc func cut(_ sender: Any?) {
-        guard let object = selected else { return }
         copy(sender)
-        state.select(nil)
-        change("cut") { $0[object.id] = nil }
+        remove("cut")
     }
 
     @objc func paste(_ sender: Any?) { insert(from: .general, at: nil) }
@@ -422,7 +515,7 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
     /// Adds what a pasteboard holds: one of our objects, a picture, or text.
     @discardableResult
     func insert(from pasteboard: NSPasteboard, at point: CGPoint?) -> Bool {
-        var added: UUID?
+        var added: [UUID] = []
         let panel = panel
         let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
         if let data = pasteboard.data(forType: Self.objectType), let clipping = try? JSONDecoder().decode(Clipping.self, from: data) {
@@ -431,21 +524,21 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
             change("add files") { package in
                 for url in urls {
                     guard let data = try? Data(contentsOf: url) else { continue }
-                    added = package.addPicture(data, type: url.pathExtension, at: point, on: panel) ?? added
+                    if let id = package.addPicture(data, type: url.pathExtension, at: point, on: panel) { added.append(id) }
                 }
             }
         } else if let type = pasteboard.availableType(from: [.pdf, Self.jpeg, .png, .tiff]), let data = pasteboard.data(forType: type) {
             let name = [.pdf: "pdf", Self.jpeg: "jpg", .png: "png"][type] ?? "tiff"
-            change("add picture") { added = $0.addPicture(data, type: name, at: point, on: panel) }
+            change("add picture") { if let id = $0.addPicture(data, type: name, at: point, on: panel) { added = [id] } }
         } else if let text = pasteboard.string(forType: .string), !text.isEmpty {
             change("paste text") { package in
                 let id = package.addText(at: point, on: panel)
                 package.setText(text, of: .box(id))
                 package.growToFit(id)
-                added = id
+                added = [id]
             }
         }
-        guard let added else { return false }
+        guard !added.isEmpty else { return false }
         state.select(added)
         update()
         return true

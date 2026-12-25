@@ -106,12 +106,12 @@ private func near(_ a: CGPoint, _ b: CGPoint) -> Bool { hypot(a.x - b.x, a.y - b
     #expect(package.objects(on: .inside).map(\.id) == [words.id, text] && package.objects(on: .back).map(\.id) == [headline])
     #expect(package.object(at: front.frame.center)?.id == front.id && package.object(at: front.frame.center, on: .inside) == nil)
     // To the back of its own panel, without moving the others.
-    package.arrange(text, .back)
+    package.arrange([text], .back)
     #expect(package.project.objects.map(\.id) == [front.id, text, words.id, headline])
-    package.arrange(text, .forward)
+    package.arrange([text], .forward)
     #expect(package.objects(on: .inside).map(\.id) == [words.id, text])
     // From the far half of the inside to the smaller front.
-    let copy = package.paste(try #require(package.clipping(of: text)), on: .front)
+    let copy = package.paste(try #require(package.clipping(of: [text])), on: .front)[0]
     let pasted = try #require(package[copy])
     #expect(pasted.panel == .front && CGRect(origin: .zero, size: package.project.size(of: .front)).contains(pasted.frame))
 }

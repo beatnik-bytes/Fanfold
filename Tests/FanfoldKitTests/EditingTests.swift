@@ -43,11 +43,11 @@ func resizingKeepsTheOppositeCornerStill(rotation: Double) {
     var package = ProjectPackage(project: Project(objects: [box(0, 0, 50, 50), box(0, 0, 50, 50), box(0, 0, 50, 50)]))
     let ids = package.project.objects.map(\.id)
     #expect(package.object(at: CGPoint(x: 10, y: 10))?.id == ids[2])
-    package.arrange(ids[2], .back)
+    package.arrange([ids[2]], .back)
     #expect(package.project.objects.map(\.id) == [ids[2], ids[0], ids[1]])
-    package.arrange(ids[2], .forward)
+    package.arrange([ids[2]], .forward)
     #expect(package.project.objects.map(\.id) == [ids[0], ids[2], ids[1]])
-    package.arrange(ids[1], .forward)
+    package.arrange([ids[1]], .forward)
     #expect(package.project.objects.map(\.id) == [ids[0], ids[2], ids[1]])
 }
 
@@ -91,8 +91,8 @@ func boxesGrowDownwardForTheirText(rotation: Double) throws {
     #expect(refused == nil)
 
     var other = ProjectPackage()
-    let clipping = try #require(package.clipping(of: first))
-    let one = other.paste(clipping), two = other.paste(clipping)
+    let clipping = try #require(package.clipping(of: [first]))
+    let one = other.paste(clipping)[0], two = other.paste(clipping)[0]
     #expect(other.media == package.media)
     #expect(one != two && other[one]?.frame.origin != other[two]?.frame.origin)
 }

@@ -82,9 +82,9 @@ public struct Snapping: Sendable {
     public var vertical: [CGFloat]
     public var horizontal: [CGFloat]
 
-    public init(page: CGSize, margin: CGFloat, others: [CGRect]) {
-        vertical = [margin, page.width / 2, page.width - margin] + others.flatMap { [$0.minX, $0.midX, $0.maxX] }
-        horizontal = [margin, page.height / 2, page.height - margin] + others.flatMap { [$0.minY, $0.midY, $0.maxY] }
+    public init(page: CGSize, margin: CGFloat, others: [CGRect], guides: Guides = Guides()) {
+        vertical = [margin, page.width / 2, page.width - margin] + others.flatMap { [$0.minX, $0.midX, $0.maxX] } + guides.vertical.map { CGFloat($0) }
+        horizontal = [margin, page.height / 2, page.height - margin] + others.flatMap { [$0.minY, $0.midY, $0.maxY] } + guides.horizontal.map { CGFloat($0) }
     }
 
     public struct Result: Equatable, Sendable {
@@ -92,6 +92,18 @@ public struct Snapping: Sendable {
         /// The lines it stuck to, to show while dragging.
         public var vertical: CGFloat?
         public var horizontal: CGFloat?
+    }
+
+    /// An object that is not turned, its handle dragged to a point; the edges that move stick.
+    public func resize(_ object: PageObject, _ handle: Handle, to point: CGPoint, keepingShape: Bool, within distance: CGFloat) -> (object: PageObject, lines: Result) {
+        func nearest(_ place: CGFloat, _ lines: [CGFloat]) -> CGFloat? {
+            lines.filter { abs($0 - place) <= distance }.min { abs($0 - place) < abs($1 - place) }
+        }
+        let x = handle.unit.x == 0.5 ? nil : nearest(point.x, vertical), y = handle.unit.y == 0.5 ? nil : nearest(point.y, horizontal)
+        let resized = object.resized(handle, to: CGPoint(x: x ?? point.x, y: y ?? point.y), keepingShape: keepingShape)
+        // One that keeps its shape may stick on one side only.
+        let place = resized.position(of: handle)
+        return (resized, Result(frame: resized.frame, vertical: x.flatMap { abs($0 - place.x) < 0.01 ? $0 : nil }, horizontal: y.flatMap { abs($0 - place.y) < 0.01 ? $0 : nil }))
     }
 
     public func snap(_ frame: CGRect, within distance: CGFloat) -> Result {

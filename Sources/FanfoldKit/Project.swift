@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 
 /// What a document is: the part saved as `document.json`.
 public struct Project: Codable, Equatable, Sendable {
@@ -34,6 +35,8 @@ public struct Project: Codable, Equatable, Sendable {
     public var length: Int?
     /// Behind everything, to the edges of the page. White where there is none.
     public var backgrounds: [Panel: Fill]
+    /// For things to stick to while they are moved.
+    public var guides: [Panel: Guides]
     /// Back to front, those of all panels together.
     public var objects: [PageObject]
 
@@ -41,17 +44,19 @@ public struct Project: Codable, Equatable, Sendable {
     public static let margin: CGFloat = 36
 
     public init(kind: Kind = .sign, paper: Paper = .letter, orientation: Orientation = .tall, fold: Fold? = nil, length: Int? = nil,
-                backgrounds: [Panel: Fill] = [:], objects: [PageObject] = []) {
+                backgrounds: [Panel: Fill] = [:], guides: [Panel: Guides] = [:], objects: [PageObject] = []) {
         self.kind = kind
         self.paper = paper
         self.orientation = orientation
         self.fold = fold ?? (kind == .card ? .quarter : nil)
         self.length = length ?? (kind == .banner ? 3 : nil)
         self.backgrounds = backgrounds
+        self.guides = guides
         self.objects = objects
     }
 
-    /// Version 1 had no objects, versions before 4 no fold or length, and versions before 6 no backgrounds.
+    /// Version 1 had no objects, versions before 4 no fold or length, and versions before 6 no backgrounds,
+    /// and versions before 8 no guides.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         kind = try container.decode(Kind.self, forKey: .kind)
@@ -60,6 +65,7 @@ public struct Project: Codable, Equatable, Sendable {
         fold = try container.decodeIfPresent(Fold.self, forKey: .fold) ?? (kind == .card ? .quarter : nil)
         length = try container.decodeIfPresent(Int.self, forKey: .length).map { min(max($0, 1), Self.longest) } ?? (kind == .banner ? 3 : nil)
         backgrounds = try container.decodeIfPresent([Panel: Fill].self, forKey: .backgrounds) ?? [:]
+        guides = try container.decodeIfPresent([Panel: Guides].self, forKey: .guides) ?? [:]
         objects = try container.decodeIfPresent([PageObject].self, forKey: .objects) ?? []
     }
 
@@ -88,11 +94,24 @@ public struct Project: Codable, Equatable, Sendable {
         self.orientation = orientation ?? self.orientation
         if kind == .card { self.fold = fold ?? self.fold }
         if kind == .banner, let length { self.length = min(max(length, 1), Self.longest) }
+        for (panel, lines) in guides {
+            let old = before.size(of: panel), new = size(of: panel)
+            guides[panel] = Guides(vertical: lines.vertical.map { $0 * new.width / old.width }, horizontal: lines.horizontal.map { $0 * new.height / old.height })
+        }
+        // A group stays together: it moves, and shrinks if it must, as one.
+        var groups: [UUID: CGRect] = [:]
+        for object in before.objects { if let group = object.group { groups[group] = (groups[group] ?? .null).union(object.bounds) } }
         for index in objects.indices {
             let old = before.size(of: objects[index].panel), new = size(of: objects[index].panel)
             guard new != old else { continue }
             let (x, y) = (new.width / old.width, new.height / old.height)
             let frame = objects[index].frame
+            if let bounds = objects[index].group.flatMap({ groups[$0] }) {
+                let scale = min(1, new.width / bounds.width, new.height / bounds.height)
+                let center = CGPoint(x: bounds.midX * x + (frame.midX - bounds.midX) * scale, y: bounds.midY * y + (frame.midY - bounds.midY) * scale)
+                objects[index].frame = CGRect(center: center, size: CGSize(width: frame.width * scale, height: frame.height * scale))
+                continue
+            }
             let stretches = switch objects[index].content {
             case .calendar, .border: true
             // Not when the banner is turned, which would squeeze the words flat.

@@ -102,6 +102,8 @@ public struct PageObject: Codable, Equatable, Identifiable, Sendable {
 
     public var id: UUID
     public var panel: Panel
+    /// Objects with the same one are chosen and moved together.
+    public var group: UUID?
     /// Before rotation; in points from the panel's top left corner.
     public var frame: CGRect
     /// Degrees clockwise, about the middle.
@@ -109,20 +111,22 @@ public struct PageObject: Codable, Equatable, Identifiable, Sendable {
     public var opacity: Double
     public var content: Content
 
-    public init(id: UUID = UUID(), panel: Panel = .front, frame: CGRect, rotation: Double = 0, opacity: Double = 1, content: Content) {
+    public init(id: UUID = UUID(), panel: Panel = .front, group: UUID? = nil, frame: CGRect, rotation: Double = 0, opacity: Double = 1,
+                content: Content) {
         self.id = id
         self.panel = panel
+        self.group = group
         self.frame = frame
         self.rotation = rotation
         self.opacity = opacity
         self.content = content
     }
 
-    /// Versions before 4 had no panels.
+    /// Versions before 4 had no panels, and before 8 no groups.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.init(id: try container.decode(UUID.self, forKey: .id), panel: try container.decodeIfPresent(Panel.self, forKey: .panel) ?? .front,
-                  frame: try container.decode(CGRect.self, forKey: .frame), rotation: try container.decode(Double.self, forKey: .rotation),
+                  group: try container.decodeIfPresent(UUID.self, forKey: .group), frame: try container.decode(CGRect.self, forKey: .frame), rotation: try container.decode(Double.self, forKey: .rotation),
                   opacity: try container.decode(Double.self, forKey: .opacity), content: try container.decode(Content.self, forKey: .content))
     }
 }

@@ -6,9 +6,11 @@ import SwiftUI
 struct Inspector: View {
     @Binding var package: ProjectPackage
     let state: EditorState
+    let editor: Editor
 
     var body: some View {
         Form {
+            if !editor.chosen.isEmpty { ArrangeControls(editor: editor) }
             if let id = state.selection, let object = package[id] {
                 switch object.content {
                 case .text(let box): TextControls(box: content(id, box) { .text($0) })
@@ -20,7 +22,7 @@ struct Inspector: View {
                 case .picture: EmptyView()
                 }
                 PlacementControls(object: Binding { package[id] ?? object } set: { package[id] = $0 })
-            } else {
+            } else if editor.chosen.isEmpty {
                 PageControls(project: $package.project)
                 Section(package.project.kind == .card ? "Background of the \(state.panel.rawValue.capitalized)" : "Background") {
                     FillControls(fill: $package.project.backgrounds[state.panel], picture: choosePicture)
@@ -87,7 +89,7 @@ private struct PageControls: View {
             }
         }
         Section {
-            Text("Select something on the page to change it. Double-click text or a calendar day to type.")
+            Text("Select something on the page to change it. Double-click text or a calendar day to type. Shift-click, or drag around things, to select several.")
                 .font(.callout).foregroundStyle(.secondary)
         }
     }
@@ -352,6 +354,35 @@ private struct CalendarControls: View {
         Section("Weekday Names") { StyleControls(style: $calendar.weekdayStyle) }
         Section("Dates") { StyleControls(style: $calendar.numberStyle, aligns: false) }
         Section("Text in Days") { StyleControls(style: $calendar.noteStyle) }
+    }
+}
+
+private struct ArrangeControls: View {
+    let editor: Editor
+
+    var body: some View {
+        Section(editor.chosen.count == 1 ? "Align with the Page" : "\(editor.chosen.count) Objects") {
+            HStack(spacing: 4) {
+                ForEach(Lineup.allCases, id: \.self) { lineup in
+                    Button { editor.align(lineup) } label: { Image(systemName: lineup.symbol).frame(maxWidth: .infinity) }
+                        .help("Align \(lineup.label)")
+                        .accessibilityLabel("Align \(lineup.label)")
+                }
+            }
+            if editor.chosen.count > 1 {
+                if editor.canDistribute {
+                    LabeledContent("Space evenly") {
+                        Button("Across") { editor.distribute(across: true) }
+                        Button("Down") { editor.distribute(across: false) }
+                    }
+                }
+                HStack {
+                    Button("Group") { editor.group() }
+                    Button("Ungroup") { editor.ungroup() }.disabled(!editor.isGrouped)
+                }
+                Text("Double-click one object of a group to change only that one.").font(.callout).foregroundStyle(.secondary)
+            }
+        }
     }
 }
 

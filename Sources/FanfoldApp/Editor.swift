@@ -6,7 +6,10 @@ import UniformTypeIdentifiers
 /// What is going on in one window; none of it is saved.
 @MainActor @Observable
 final class EditorState {
-    var selection: UUID?
+    /// What is chosen; a group is all of its objects.
+    private(set) var chosen: [UUID] = []
+    /// If it is one object: the one to type in, resize, and set in the inspector.
+    var selection: UUID? { chosen.count == 1 ? chosen[0] : nil }
     /// The day chosen in the selected calendar.
     var day: String?
     var editing: TextTarget?
@@ -24,8 +27,13 @@ final class EditorState {
     @ObservationIgnored var shownZoom = 1.0
 
     func select(_ id: UUID?, day: String? = nil) {
-        selection = id
+        chosen = id.map { [$0] } ?? []
         self.day = day
+    }
+
+    func select(_ ids: [UUID]) {
+        chosen = ids
+        day = nil
     }
 
     func showArt(_ kind: ArtLibrary.Kind) {
@@ -54,7 +62,8 @@ struct Editor {
         return state.panel
     }
 
-    var selected: PageObject? { state.selection.flatMap { package.wrappedValue[$0] } }
+    /// Those that are still there: undo can take them away.
+    var chosen: [UUID] { state.chosen.filter { package.wrappedValue[$0] != nil } }
 
     /// Only cards have more than a front, and only cards and banners need a look at their sheets.
     func show(_ panel: Panel?) {
@@ -115,13 +124,47 @@ struct Editor {
     }
 
     func duplicate() {
-        guard let id = state.selection, let clipping = package.wrappedValue.clipping(of: id) else { return }
+        guard let clipping = package.wrappedValue.clipping(of: chosen) else { return }
         state.select(package.wrappedValue.paste(clipping, on: panel))
     }
 
     func arrange(_ arrangement: Arrangement) {
-        guard let id = state.selection else { return }
-        package.wrappedValue.arrange(id, arrangement)
+        package.wrappedValue.arrange(chosen, arrangement)
+    }
+
+    func align(_ lineup: Lineup) { package.wrappedValue.align(chosen, lineup) }
+
+    /// Whether there are three things to space evenly, a group being one.
+    var canDistribute: Bool { package.wrappedValue.units(chosen).count > 2 }
+
+    func distribute(across: Bool) {
+        guard canDistribute else { return NSSound.beep() }
+        package.wrappedValue.distribute(chosen, across: across)
+    }
+
+    func group() {
+        guard chosen.count > 1 else { return NSSound.beep() }
+        package.wrappedValue.group(chosen)
+    }
+
+    var isGrouped: Bool { chosen.contains { package.wrappedValue[$0]?.group != nil } }
+
+    func ungroup() {
+        guard isGrouped else { return NSSound.beep() }
+        package.wrappedValue.ungroup(chosen)
+    }
+
+    /// In the middle, to be dragged where it is needed.
+    func addGuide(goingDown: Bool) {
+        let panel = panel, middle = package.wrappedValue.project.middle(of: panel)
+        var guides = package.wrappedValue.project.guides[panel] ?? Guides()
+        if goingDown { guides.vertical.append(middle.x) } else { guides.horizontal.append(middle.y) }
+        package.wrappedValue.project.guides[panel] = guides
+    }
+
+    func removeGuides() {
+        guard package.wrappedValue.project.guides[panel] != nil else { return NSSound.beep() }
+        package.wrappedValue.project.guides[panel] = nil
     }
 
     func zoom(by factor: Double) { state.zoom = min(max(state.shownZoom * factor, 0.1), 8) }
@@ -207,6 +250,45 @@ struct EditorCommands: Commands {
             EditorItem("Bring Forward", needsSelection: true) { $0.arrange(.forward) }.keyboardShortcut("]")
             EditorItem("Send Backward", needsSelection: true) { $0.arrange(.backward) }.keyboardShortcut("[")
             EditorItem("Send to Back", needsSelection: true) { $0.arrange(.back) }.keyboardShortcut("[", modifiers: [.command, .shift])
+            Divider()
+            Menu("Align") {
+                ForEach(Lineup.allCases, id: \.self) { lineup in EditorItem(lineup.label, needsSelection: true) { $0.align(lineup) } }
+            }
+            Menu("Distribute") {
+                EditorItem("Horizontally", needsSelection: true) { $0.distribute(across: true) }
+                EditorItem("Vertically", needsSelection: true) { $0.distribute(across: false) }
+            }
+            Divider()
+            EditorItem("Group", needsSelection: true) { $0.group() }.keyboardShortcut("g", modifiers: [.command, .option])
+            EditorItem("Ungroup", needsSelection: true) { $0.ungroup() }.keyboardShortcut("g", modifiers: [.command, .option, .shift])
+            Divider()
+            EditorItem("Add Vertical Guide") { $0.addGuide(goingDown: true) }
+            EditorItem("Add Horizontal Guide") { $0.addGuide(goingDown: false) }
+            EditorItem("Remove Guides") { $0.removeGuides() }
+        }
+    }
+}
+
+extension Lineup {
+    var label: String {
+        switch self {
+        case .left: "Left"
+        case .center: "Center"
+        case .right: "Right"
+        case .top: "Top"
+        case .middle: "Middle"
+        case .bottom: "Bottom"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .left: "align.horizontal.left"
+        case .center: "align.horizontal.center"
+        case .right: "align.horizontal.right"
+        case .top: "align.vertical.top"
+        case .middle: "align.vertical.center"
+        case .bottom: "align.vertical.bottom"
         }
     }
 }
@@ -226,7 +308,7 @@ private struct EditorItem: View {
 
     var body: some View {
         Button(title) {
-            guard let editor = FrontPage.shared.canvas?.editor, !needsSelection || editor.selected != nil else { return NSSound.beep() }
+            guard let editor = FrontPage.shared.canvas?.editor, !needsSelection || !editor.chosen.isEmpty else { return NSSound.beep() }
             action(editor)
         }
     }

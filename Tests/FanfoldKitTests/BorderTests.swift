@@ -170,7 +170,7 @@ private func isRed(_ image: NSBitmapImageRep, _ x: Int, _ y: Int) -> Bool { (ima
     #expect(saved.project == package.project)
     // The first border's drawings are used by the line only where it needs them.
     #expect(saved.media.keys.sorted() == Set(package.project.objects.flatMap(\.content.media)).sorted() && saved.media.count < package.media.count)
-    let clipping = try #require(package.clipping(of: id))
+    let clipping = try #require(package.clipping(of: [id]))
     #expect(clipping.media.count == 1)
 
     package.project.setSheet(orientation: .wide)

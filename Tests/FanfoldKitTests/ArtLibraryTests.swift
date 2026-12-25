@@ -146,7 +146,7 @@ private func names(_ items: [ArtItem]) -> [String] { items.map(\.name) }
             #expect(NSImage(data: try library.picture(item).data)?.size == CGSize(width: 200, height: 150))
             // Dragged to a page, it is a border and not a picture of one.
             var package = ProjectPackage()
-            let id = package.paste(try library.clipping(item), at: CGPoint(x: 300, y: 200))
+            let id = package.paste(try library.clipping(item), at: CGPoint(x: 300, y: 200))[0]
             #expect(package[id]?.frame.center == CGPoint(x: 300, y: 200))
             let used = try #require(package[id]?.content.media)
             #expect(used.count > 2 && used.allSatisfy { package.media[$0] != nil })

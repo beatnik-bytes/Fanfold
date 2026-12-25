@@ -18,7 +18,8 @@ one-panel project). It opens the old Print Shop 2 projects in `TWPM/` and uses t
 - **Editor.** One window per document: sidebar (Art, Photos, Text, Backgrounds, Borders; searchable, drag to place),
   the canvas, an inspector for the selected object. Standard toolbar, menus, undo, autosave, versions, dark mode.
 - **Panels.** Cards show Front / Inside / Back tabs, plus a Fold preview showing the sheet as it will print.
-- **Direct editing.** Type in place, double-click a calendar day to write in it, snap to guides, arrow keys nudge.
+- **Direct editing.** Type in place, double-click a calendar day to write in it, snap to guides, arrow keys nudge. Shift-click or a dragged
+  box chooses several; a double click chooses one object of a group. Guides of one's own come from the Arrange menu and go by dragging them off the page.
 - **Retro mode** (later, optional): 1-bit art, chunky borders and printer-ribbon colors, on screen and on paper.
 
 ## 3. Project types

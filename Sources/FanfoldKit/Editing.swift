@@ -14,11 +14,9 @@ public enum TextTarget: Hashable, Sendable {
     }
 }
 
-public enum Arrangement: Sendable { case front, forward, backward, back }
-
-/// An object on its way through the pasteboard, with the picture it needs.
+/// Objects on their way through the pasteboard, back to front, with the pictures they need.
 public struct Clipping: Codable, Sendable {
-    public var object: PageObject
+    public var objects: [PageObject]
     public var media: [String: Data]
 }
 
@@ -160,45 +158,38 @@ extension ProjectPackage {
         return name
     }
 
-    public func clipping(of id: UUID) -> Clipping? {
-        guard let object = self[id] else { return nil }
-        let used = object.content.media
-        return Clipping(object: object, media: media.filter { used.contains($0.key) })
+    /// Nil if none of them is there.
+    public func clipping(of ids: [UUID]) -> Clipping? {
+        let objects = project.objects.filter { ids.contains($0.id) }, used = Set(objects.flatMap(\.content.media))
+        return objects.isEmpty ? nil : Clipping(objects: objects, media: media.filter { used.contains($0.key) })
     }
 
-    /// Adds a copy a little down and to the right, so it doesn't hide the original, or puts it where it is dropped.
-    public mutating func paste(_ clipping: Clipping, at center: CGPoint? = nil, on panel: Panel = .front) -> UUID {
-        var object = clipping.object
-        object.id = UUID()
-        object.panel = panel
-        if let center { object.frame = CGRect(center: center, size: object.frame.size) }
-        // It may come from a bigger page.
-        let page = CGRect(origin: .zero, size: project.size(of: panel))
-        if !page.intersects(object.frame.insetBy(dx: min(12, object.frame.width / 3), dy: min(12, object.frame.height / 3))) {
-            object.frame = CGRect(center: project.middle(of: panel), size: object.frame.size)
+    /// Adds copies a little down and to the right, so they don't hide the originals, or puts them where they are dropped.
+    public mutating func paste(_ clipping: Clipping, at center: CGPoint? = nil, on panel: Panel = .front) -> [UUID] {
+        var objects = clipping.objects, groups: [UUID: UUID] = [:]
+        for index in objects.indices {
+            objects[index].id = UUID()
+            objects[index].panel = panel
+            if let group = objects[index].group {
+                groups[group] = groups[group] ?? UUID()
+                objects[index].group = groups[group]
+            }
         }
-        while objects(on: panel).contains(where: { $0.frame.origin == object.frame.origin }) {
-            object.frame = object.frame.offsetBy(dx: 12, dy: 12)
+        func bounds() -> CGRect { objects.map(\.frame).reduce(.null) { $0.union($1) } }
+        func move(to center: CGPoint) {
+            let middle = bounds().center
+            for index in objects.indices { objects[index].frame = objects[index].frame.offsetBy(dx: center.x - middle.x, dy: center.y - middle.y) }
+        }
+        if let center { move(to: center) }
+        // They may come from a bigger page.
+        let page = CGRect(origin: .zero, size: project.size(of: panel)), all = bounds()
+        if !page.intersects(all.insetBy(dx: min(12, all.width / 3), dy: min(12, all.height / 3))) { move(to: project.middle(of: panel)) }
+        let there = Set(self.objects(on: panel).map { [$0.frame.minX, $0.frame.minY] })
+        while objects.contains(where: { there.contains([$0.frame.minX, $0.frame.minY]) }) {
+            for index in objects.indices { objects[index].frame = objects[index].frame.offsetBy(dx: 12, dy: 12) }
         }
         media.merge(clipping.media) { mine, _ in mine }
-        project.objects.append(object)
-        return object.id
-    }
-
-    /// Among the objects of its own panel.
-    public mutating func arrange(_ id: UUID, _ arrangement: Arrangement) {
-        guard let panel = self[id]?.panel else { return }
-        let places = project.objects.indices.filter { project.objects[$0].panel == panel }
-        var objects = objects(on: panel)
-        guard let index = objects.firstIndex(where: { $0.id == id }) else { return }
-        let object = objects.remove(at: index)
-        let new = switch arrangement {
-        case .front: objects.count
-        case .forward: min(index + 1, objects.count)
-        case .backward: max(index - 1, 0)
-        case .back: 0
-        }
-        objects.insert(object, at: new)
-        for (place, object) in zip(places, objects) { project.objects[place] = object }
+        project.objects += objects
+        return objects.map(\.id)
     }
 }

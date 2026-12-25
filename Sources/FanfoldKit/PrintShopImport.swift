@@ -257,7 +257,9 @@ private struct Reader {
         } else if object["COMP"] != nil, depth < 10 {
             // A group, or what the old app made of several things: a logo, a seal, a signature.
             let own = try PrintShopPlace(object).transform.concatenating(within)
+            let start = package.project.objects.count
             for part in object.children where part.name == "COMP" { try readObject(part, within: own, depth: depth + 1) }
+            if depth == 0 { package.group(package.project.objects[start...].map(\.id)) }
         } else {
             otherParts.insert(kind)
         }
