@@ -3,7 +3,7 @@
 **Status:** Cards, calendars, banners, the old app's art, designs and quotes work in the app and in tests; the retro look (pages as dots) is new. Quarter-fold and half-fold cards printed and folded right (2026-12-24); banners and calendars not tried on paper yet.
 
 ## Now
-- The retro look is done and tested, not yet in `build/Fanfold.app` (3db4c6c, open for the user): rebuild when they have quit it.
+- The retro look is done and tested. `build/Fanfold.app` is current as of 63817a2 and open for the user to try.
 - Nothing running. The folder is still `Printshop` (as in mac-build-kit's `projects.txt`); only the app is called Fanfold.
 
 ## Done lately
