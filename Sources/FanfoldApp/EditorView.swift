@@ -12,8 +12,17 @@ struct EditorView: View {
     @State private var showsNotes = false
     @State private var found = WindowFinder.Found()
 
+    /// All changes go through this, so that what is in a calendar's days goes with them.
+    private var edited: Binding<ProjectPackage> {
+        Binding { package } set: { new in
+            var new = new
+            new.followDays(after: package)
+            package = new
+        }
+    }
+
     private var editor: Editor {
-        Editor(package: $package, state: state, title: fileURL?.deletingPathExtension().lastPathComponent ?? imported?.name ?? "Untitled")
+        Editor(package: edited, state: state, title: fileURL?.deletingPathExtension().lastPathComponent ?? imported?.name ?? "Untitled")
     }
 
     var body: some View {
@@ -22,13 +31,13 @@ struct EditorView: View {
                 ArtBrowser(kind: Bindable(state).artKind) { editor.addArt($0) }.frame(width: 290)
                 Divider()
             }
-            Canvas(package: $package, editor: editor, state: state, panel: state.panel, chosen: state.chosen, day: state.day,
+            Canvas(package: edited, editor: editor, state: state, panel: state.panel, chosen: state.chosen, day: state.day,
                    editing: state.editing, zoom: state.zoom)
                 // Over the page, not in place of it: the menus act on the page.
                 .overlay { if state.showsSheets { SheetPreview(package: package) } }
         }
             .inspector(isPresented: $showsInspector) {
-                Inspector(package: $package, state: state, editor: editor)
+                Inspector(package: edited, state: state, editor: editor)
                     .inspectorColumnWidth(min: 250, ideal: 280)
             }
             .toolbar {

@@ -121,7 +121,7 @@ extension ProjectPackage {
     /// Among the objects of their own panel; several keep their order.
     public mutating func arrange(_ ids: [UUID], _ arrangement: Arrangement) {
         guard let panel = ids.compactMap({ self[$0]?.panel }).first else { return }
-        let places = project.objects.indices.filter { project.objects[$0].panel == panel }
+        let places = project.objects.indices.filter { project.objects[$0].panel == panel && isShown(project.objects[$0]) }
         var objects = objects(on: panel)
         let chosen = Set(ids)
         func isChosen(_ index: Int) -> Bool { chosen.contains(objects[index].id) }

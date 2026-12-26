@@ -29,7 +29,8 @@ extension ProjectPackage {
         }
     }
 
-    public func objects(on panel: Panel) -> [PageObject] { project.objects.filter { $0.panel == panel } }
+    /// Without what is in days that aren't shown.
+    public func objects(on panel: Panel) -> [PageObject] { project.objects.filter { $0.panel == panel && isShown($0) } }
 
     /// The frontmost object at a point.
     public func object(at point: CGPoint, on panel: Panel = .front) -> PageObject? { objects(on: panel).last { $0.contains(point) } }
@@ -164,7 +165,8 @@ extension ProjectPackage {
         PictureCache.size(of: data) == nil ? nil : .picture(Picture(media: addMedia(data, type: type)))
     }
 
-    /// Adds a picture no wider or taller than a third of the page, half of a card's, or most of a banner's narrow side. Nothing happens if the data isn't a picture.
+    /// Adds a picture no wider or taller than a third of the page, half of a card's, or most of a banner's narrow side.
+    /// Put on a day of a calendar, it fills the day's room. Nothing happens if the data isn't a picture.
     public mutating func addPicture(_ data: Data, type: String, at center: CGPoint? = nil, on panel: Panel = .front) -> UUID? {
         guard let size = PictureCache.size(of: data) else { return nil }
         let page = CGSize(width: project.room(on: panel), height: project.size(of: panel).height), part = project.kind == .card ? 0.5 : 1.0 / 3
@@ -172,9 +174,10 @@ extension ProjectPackage {
             : CGSize(width: page.width * part, height: page.height * part)
         // Drawings can grow without harm, and on a banner they should.
         let limit = project.kind == .banner && type.lowercased() == "pdf" ? 10.0 : 1
-        let scale = min(limit, most.width / size.width, most.height / size.height)
+        let room = center.flatMap { day(at: $0, on: panel)?.day.note }
+        let scale = min(limit, (room?.width ?? most.width) / size.width, (room?.height ?? most.height) / size.height)
         let name = addMedia(data, type: type)
-        let object = PageObject(panel: panel, frame: CGRect(center: center ?? project.middle(of: panel),
+        let object = PageObject(panel: panel, frame: CGRect(center: room?.center ?? center ?? project.middle(of: panel),
                                                             size: CGSize(width: size.width * scale, height: size.height * scale)),
                                 content: .picture(Picture(media: name)))
         project.objects.append(object)

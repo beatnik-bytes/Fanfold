@@ -3,11 +3,14 @@
 **Status:** Cards, banners, headlines in shapes, and the old app's borders and lines work in the app and in tests. Quarter-fold and half-fold cards printed and folded successfully (2026-12-24); banners and calendars not tried on paper yet.
 
 ## Now
-- The five agreed steps are done and tested. `build/Fanfold.app` is from cb48851, before day calendars, and the user has it open:
+- The five agreed steps are done and tested. `build/Fanfold.app` is from cb48851, before day calendars and pictures in days, and the user has it open:
   ask them to quit it, then `./build.sh`.
 - Nothing running. The folder is still `Printshop` (as in mac-build-kit's `projects.txt`); only the app is called Fanfold.
 
 ## Done lately
+- Pictures (and shapes, text boxes, groups) on a day of a calendar go with its date between month, week and day, and are hidden while it isn't shown
+  (`DayPlace.swift`; every edit in `EditorView` passes through `followDays`). The user asked for it. A picture dropped on a day, or added with a day
+  chosen, fits it. Things over 1.75 times a day's size stay with the page. Document format version 11.
 - Day calendars: a row per hour (first and last hour, 12 or 24-hour clock) under an "All day" row, whose note is the one in the month and week. Document
   format version 10. Drawn offscreen, not tried in the running app.
 - Year and week calendars (`CalendarGrid.swift`, was `MonthCalendar`; `CalendarSettings.swift`): one object that shows a year, a month or a week, with the

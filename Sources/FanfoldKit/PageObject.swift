@@ -110,6 +110,8 @@ public struct PageObject: Codable, Equatable, Identifiable, Sendable {
     public var rotation: Double
     public var opacity: Double
     public var content: Content
+    /// The day of a calendar it goes with.
+    var place: DayPlace?
 
     public init(id: UUID = UUID(), panel: Panel = .front, group: UUID? = nil, frame: CGRect, rotation: Double = 0, opacity: Double = 1,
                 content: Content) {
@@ -122,12 +124,13 @@ public struct PageObject: Codable, Equatable, Identifiable, Sendable {
         self.content = content
     }
 
-    /// Versions before 4 had no panels, and before 8 no groups.
+    /// Versions before 4 had no panels, before 8 no groups, and before 11 no places in days.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.init(id: try container.decode(UUID.self, forKey: .id), panel: try container.decodeIfPresent(Panel.self, forKey: .panel) ?? .front,
                   group: try container.decodeIfPresent(UUID.self, forKey: .group), frame: try container.decode(CGRect.self, forKey: .frame), rotation: try container.decode(Double.self, forKey: .rotation),
                   opacity: try container.decode(Double.self, forKey: .opacity), content: try container.decode(Content.self, forKey: .content))
+        place = try container.decodeIfPresent(DayPlace.self, forKey: .place)
     }
 }
 

@@ -126,6 +126,20 @@ final class CanvasTests: XCTestCase {
         XCTAssertEqual(bench.saved.project.objects.first?.frame.minY, object.frame.minY + 1)
     }
 
+    func testAPictureDroppedOnADayFitsIt() throws {
+        let (bench, id, day) = try october()
+        let context = try XCTUnwrap(CGContext(data: nil, width: 400, height: 200, bitsPerComponent: 8, bytesPerRow: 0,
+                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        let pasteboard = ownPasteboard()
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.setData(NSBitmapImageRep(cgImage: try XCTUnwrap(context.makeImage())).representation(using: .png, properties: [:]), forType: .png)
+        XCTAssertTrue(bench.canvas.insert(from: pasteboard, at: day(14)))
+        let frame = try XCTUnwrap(bench.saved.project.objects.last).frame, calendar = try XCTUnwrap(bench.saved[id])
+        XCTAssertLessThan(frame.width, calendar.frame.width / 7)
+        XCTAssertEqual(frame.width, frame.height * 2, accuracy: 0.01)
+        XCTAssertEqual(frame.midX, day(14).x, accuracy: 0.01)
+    }
+
     func testPartsOfACard() throws {
         let bench = Bench(ProjectPackage(project: .card(.quarter, greeting: .birthday)))
         let front = try XCTUnwrap(bench.saved.objects(on: .front).first), inside = try XCTUnwrap(bench.saved.objects(on: .inside).first)

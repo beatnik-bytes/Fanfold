@@ -115,7 +115,7 @@ struct Editor {
         choice.message = "Choose a picture to put on the page"
         guard choice.runModal() == .OK, let url = choice.url else { return }
         do {
-            guard let id = package.wrappedValue.addPicture(try Data(contentsOf: url), type: url.pathExtension, on: panel) else {
+            guard let id = package.wrappedValue.addPicture(try Data(contentsOf: url), type: url.pathExtension, at: dayPlace, on: panel) else {
                 throw CocoaError(.fileReadCorruptFile, userInfo: [NSURLErrorKey: url])
             }
             state.select(id)
@@ -128,12 +128,18 @@ struct Editor {
         state.select(package.wrappedValue.addShape(form, on: panel))
     }
 
+    /// The middle of the day chosen in a calendar, where pictures then go.
+    private var dayPlace: CGPoint? {
+        guard let id = state.selection, let day = state.day else { return nil }
+        return package.wrappedValue.middle(of: day, in: id)
+    }
+
     func addArt(_ item: ArtItem) {
         do {
             guard let library = ArtStore.shared.library else { return }
             if item.isTrim { return state.select(package.wrappedValue.add(try library.decoration(item), on: panel, replacing: state.selection)) }
             let art = try library.picture(item)
-            guard let id = package.wrappedValue.addPicture(art.data, type: art.type, on: panel) else { throw CocoaError(.fileReadCorruptFile) }
+            guard let id = package.wrappedValue.addPicture(art.data, type: art.type, at: dayPlace, on: panel) else { throw CocoaError(.fileReadCorruptFile) }
             state.select(id)
         } catch {
             NSAlert(error: error).runModal()
