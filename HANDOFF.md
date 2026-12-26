@@ -1,12 +1,14 @@
-# Handoff (2026-12-25)
+# Handoff (2026-12-26)
 
-**Status:** Cards, banners, headlines in shapes, and the old app's borders and lines work in the app and in tests. Quarter-fold and half-fold cards printed and folded successfully (2026-12-24); banners and calendars not tried on paper yet.
+**Status:** Cards, calendars, banners, the old app's art, designs and quotes work in the app and in tests; the retro look (pages as dots) is new. Quarter-fold and half-fold cards printed and folded right (2026-12-24); banners and calendars not tried on paper yet.
 
 ## Now
-- The five agreed steps are done and tested. `build/Fanfold.app` is current as of 3db4c6c and open for the user to try.
+- The retro look is done and tested, not yet in `build/Fanfold.app` (3db4c6c, open for the user): rebuild when they have quit it.
 - Nothing running. The folder is still `Printshop` (as in mac-build-kit's `projects.txt`); only the app is called Fanfold.
 
 ## Done lately
+- Retro look (`Retro.swift`, `drawDots` in `PageRenderer`): in the inspector with nothing selected; three dot sizes, seven ribbons, patterns. Screen, PDF and
+  paper alike; `fanfold-tool retro`. Document format version 12. Drawn offscreen, not tried in the running app or on paper.
 - Pictures (and shapes, text boxes, groups) on a day of a calendar go with its date between month, week and day, and are hidden while it isn't shown
   (`DayPlace.swift`; every edit in `EditorView` passes through `followDays`). The user asked for it. A picture dropped on a day, or added with a day
   chosen, fits it. Things over 1.75 times a day's size stay with the page. Document format version 11.
@@ -45,9 +47,11 @@ Agreed with the user 2026-12-24, in this order:
 3. Done: align, group, snap to guides.
 4. Done: quotes and verses.
 5. Done: year and week calendars.
-Later: M6, dot matrix and retro mode. Fix what the user finds on paper first.
+6. Done: the retro look, first half of M6.
+7. The other half: ESC/P output for the Panasonic, checked by drawing the bytes back. Fix what the user finds on paper first.
 
 ## Open leads
+- Retro look: a dark day's own number isn't left out of its color (its note is), and light words over a dark picture aren't either.
 - Designs still differ in: soft edges (`SFTV`), glows and shadows of pictures, textures in headlines, a "-" headline used as a line (too thick).
   `research/rmc_objects.py NAME` shows a design's objects, `rmc_banners.py` banner lengths.
 - Dragging from the art panel to the page is only tested in parts (what is dragged, and what the page does with it), not with a real mouse.
@@ -72,7 +76,7 @@ Later: M6, dot matrix and retro mode. Fix what the user finds on paper first.
 
 ## Waiting on the user
 - Try a year and a week calendar, and a long quote with smaller letters.
-- Try a picture on a day, switching between month, week and day. M6 is next, the retro look first, then the printer commands.
+- Try the retro look, and print a page of it: are the dots sharp, and which size looks right?
 - Try Shift-click, the Arrange menu, and dragging a guide. (A ready-made card looked okay to them, 2026-12-24.)
 - Try Insert > Shape, and with nothing selected the Background part of the inspector.
 - Quarter-fold and half-fold cards both print right (2026-12-24, the half-fold on the Dell, a side at a time with the inside turned, now the

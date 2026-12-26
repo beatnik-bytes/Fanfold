@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 let usage = """
     usage: fanfold-tool info FILE.fanfold
            fanfold-tool render FILE.fanfold OUT.pdf|OUT.png [front|inside|back]     (the sheets, or the first sheet, or a panel)
+           fanfold-tool retro FILE.fanfold small|medium|large RIBBON OUT.fanfold     (black, red, blue, green, brown, purple or color)
            fanfold-tool import OLD.psf OUT.fanfold
            fanfold-tool art FOLDER [SEARCH OUT.png]     (counts the art in a folder; draws the first 100 found)
            fanfold-tool check-designs FOLDER OUT [WORD]     (imports the old app's ready-made projects; draws the ones least like their pictures)
@@ -48,6 +49,11 @@ do {
         } else {
             try renderer.pdf().write(to: out)
         }
+    case ("retro", 5):
+        guard let dots = Retro.Dots(rawValue: arguments[2]), let ribbon = Retro.Ribbon(rawValue: arguments[3]) else { fallthrough }
+        var package = try open(arguments[1])
+        package.project.retro = Retro(dots: dots, ribbon: ribbon)
+        try package.fileWrapper().write(to: URL(filePath: arguments[4]), originalContentsURL: nil)
     case ("import", 3):
         let old = try PrintShopImport(Data(contentsOf: URL(filePath: arguments[1])), photos: PhotoFolder(in: ArtLibrary.folder))
         try old.package.fileWrapper().write(to: URL(filePath: arguments[2]), originalContentsURL: nil)

@@ -27,6 +27,7 @@ struct Inspector: View {
                 Section(package.project.kind == .card ? "Background of the \(state.panel.rawValue.capitalized)" : "Background") {
                     FillControls(fill: $package.project.backgrounds[state.panel], picture: choosePicture)
                 }
+                RetroControls(retro: $package.project.retro, kind: package.project.kind)
             }
         }
         .formStyle(.grouped)
@@ -91,6 +92,34 @@ private struct PageControls: View {
         Section {
             Text("Select something on the page to change it. Double-click text or a calendar day to type. Shift-click, or drag around things, to select several.")
                 .font(.callout).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// The look of a dot-matrix printer, for all of the project.
+private struct RetroControls: View {
+    @Binding var retro: Retro?
+    let kind: Project.Kind
+
+    private func part<Value>(_ path: WritableKeyPath<Retro, Value>) -> Binding<Value> {
+        Binding { (retro ?? Retro())[keyPath: path] } set: { retro?[keyPath: path] = $0 }
+    }
+
+    var body: some View {
+        Section("Retro Look") {
+            Toggle("Print as dots", isOn: Binding { retro != nil } set: { retro = $0 ? .suggested(for: kind) : nil })
+            if retro != nil {
+                Picker("Dots", selection: part(\.dots)) {
+                    ForEach(Retro.Dots.allCases, id: \.self) { Text($0.rawValue.capitalized) }
+                }
+                .pickerStyle(.segmented)
+                .help("Small dots keep small words readable")
+                Picker("Ribbon", selection: part(\.ribbon)) {
+                    ForEach(Retro.Ribbon.allCases, id: \.self) { Text($0 == .color ? "Four Colors" : $0.rawValue.capitalized) }
+                }
+                Toggle("Patterns for shades", isOn: part(\.hasPatterns))
+                    .help("Colors and shades become patterns of dots; otherwise each is all ink or all paper")
+            }
         }
     }
 }

@@ -37,6 +37,8 @@ public struct Project: Codable, Equatable, Sendable {
     public var backgrounds: [Panel: Fill]
     /// For things to stick to while they are moved.
     public var guides: [Panel: Guides]
+    /// Printed as dots, on the screen too.
+    public var retro: Retro?
     /// Back to front, those of all panels together.
     public var objects: [PageObject]
 
@@ -44,7 +46,7 @@ public struct Project: Codable, Equatable, Sendable {
     public static let margin: CGFloat = 36
 
     public init(kind: Kind = .sign, paper: Paper = .letter, orientation: Orientation = .tall, fold: Fold? = nil, length: Int? = nil,
-                backgrounds: [Panel: Fill] = [:], guides: [Panel: Guides] = [:], objects: [PageObject] = []) {
+                backgrounds: [Panel: Fill] = [:], guides: [Panel: Guides] = [:], retro: Retro? = nil, objects: [PageObject] = []) {
         self.kind = kind
         self.paper = paper
         self.orientation = orientation
@@ -52,11 +54,12 @@ public struct Project: Codable, Equatable, Sendable {
         self.length = length ?? (kind == .banner ? 3 : nil)
         self.backgrounds = backgrounds
         self.guides = guides
+        self.retro = retro
         self.objects = objects
     }
 
     /// Version 1 had no objects, versions before 4 no fold or length, and versions before 6 no backgrounds,
-    /// and versions before 8 no guides.
+    /// versions before 8 no guides, and versions before 12 no retro look.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         kind = try container.decode(Kind.self, forKey: .kind)
@@ -66,6 +69,7 @@ public struct Project: Codable, Equatable, Sendable {
         length = try container.decodeIfPresent(Int.self, forKey: .length).map { min(max($0, 1), Self.longest) } ?? (kind == .banner ? 3 : nil)
         backgrounds = try container.decodeIfPresent([Panel: Fill].self, forKey: .backgrounds) ?? [:]
         guides = try container.decodeIfPresent([Panel: Guides].self, forKey: .guides) ?? [:]
+        retro = try container.decodeIfPresent(Retro.self, forKey: .retro)
         objects = try container.decodeIfPresent([PageObject].self, forKey: .objects) ?? []
     }
 

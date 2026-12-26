@@ -20,7 +20,9 @@ one-panel project). It opens the old Print Shop 2 projects in `TWPM/` and uses t
 - **Panels.** Cards show Front / Inside / Back tabs, plus a Fold preview showing the sheet as it will print.
 - **Direct editing.** Type in place, double-click a calendar day to write in it, snap to guides, arrow keys nudge. Shift-click or a dragged
   box chooses several; a double click chooses one object of a group. Guides of one's own come from the Arrange menu and go by dragging them off the page.
-- **Retro mode** (later, optional): 1-bit art, chunky borders and printer-ribbon colors, on screen and on paper.
+- **Retro look** (optional, for a whole project): every dot is ribbon ink or bare paper, on screen and on paper. Dots of 1/144, 1/72 or 1/36 inch; a ribbon
+  of one color, or yellow, red, blue and black bands printed over each other; shades as 4 by 4 patterns. Words and lines are solid ink, and lighter words
+  on something dark are left out of it as paper.
 
 ## 3. Project types
 
@@ -61,7 +63,8 @@ Sources/FanfoldKit/   (library)  no UI, so all of it is testable
   CalendarGrid        dates to cells
   LegacyImport        .psf reader, collection reader, clip-art decoder
   ArtLibrary          index and search
-  DotMatrix           1-bit dithering, ESC/P output
+  Retro               pages as dots in ribbon colors
+  DotMatrix           ESC/P output (to come)
 Sources/fanfold-tool/ (CLI)      dump, render to PDF/PNG, index art: for tests and diagnosis
 ```
 
@@ -204,7 +207,7 @@ Each ends with something to try, and tests that fail without the work.
 | M3 (done) | Clip-art decoder, art library with search | the pumpkin and harvest corn match the PDF; library searchable |
 | M4 (done, not yet on paper) | **Greeting cards**, headline shapes | a quarter-fold card prints and folds correctly |
 | M5 (done, not yet on paper) | **Banners**, tiled | a banner tapes together with aligned seams |
-| M6 | **Dot matrix**, retro mode | the ESC/P bytes draw back to the right image; on paper only if a printer turns up |
+| M6 (retro look done) | **Dot matrix**, retro look | the ESC/P bytes draw back to the right image; on paper only if a printer turns up |
 | M7a (done) | **Borders and lines** | they match the old previews; dragged, resized and swapped on the page |
 | M7b | **QuickStart designs**: backgrounds, panels, named photos, headline shapes; a chooser | most designs look like their previews |
 | M7c | Other calendar kinds, layouts | as far as the formats allow |

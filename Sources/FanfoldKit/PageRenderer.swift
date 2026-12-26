@@ -53,6 +53,48 @@ public struct PageRenderer {
     /// Draws into a context measured in points from the panel's top left corner, y downward. `hidden` is text left out because it
     /// is being typed on top of the page.
     public func draw(_ panel: Panel = .front, in context: CGContext, hidden: TextTarget? = nil) {
+        if let retro = package.project.retro { drawDots(of: retro, panel, in: context, hidden: hidden) } else { drawPlain(panel, in: context, hidden: hidden) }
+    }
+
+    /// Draws the page small, a pixel for each dot, turns the pixels into ink and paper, and puts them on the page as squares.
+    private func drawDots(of retro: Retro, _ panel: Panel, in context: CGContext, hidden: TextTarget?) {
+        let dot = retro.dots.size, page = CGRect(origin: .zero, size: package.project.size(of: panel))
+        // Only what is asked for, in whole dots: a banner is long.
+        let asked = context.boundingBoxOfClipPath.intersection(page)
+        guard !asked.isEmpty else { return }
+        let (left, top) = (Int(floor(asked.minX / dot)), Int(floor(asked.minY / dot)))
+        let (width, height) = (Int(ceil(asked.maxX / dot)) - left, Int(ceil(asked.maxY / dot)) - top)
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let small = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                    bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+        else { return Trace.render.log("no room for \(width) by \(height) dots") }
+        small.setAllowsAntialiasing(false)
+        small.setFillColor(.white)
+        small.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        small.translateBy(x: -Double(left), y: Double(height + top))
+        small.scaleBy(x: 1 / dot, y: -1 / dot)
+        var plain = PageRenderer(retro.inked(package), locale: locale)
+        plain.pixel = dot
+        plain.drawPlain(panel, in: small, hidden: hidden)
+        if let data = small.data {
+            let bytes = UnsafeMutableBufferPointer(start: data.assumingMemoryBound(to: UInt8.self), count: small.bytesPerRow * height)
+            retro.print(bytes, width: width, bytesPerRow: small.bytesPerRow, column: left, row: top)
+        }
+        guard let image = small.makeImage() else { return }
+        Trace.render.log("\(width) by \(height) dots of \(dot) points, \(retro.ribbon) ribbon")
+        context.saveGState()
+        defer { context.restoreGState() }
+        context.clip(to: page)
+        // Dots of two and a half pixels of the screen would be of different sizes; blended they are the shade they make.
+        let pixels = pixel > 0 ? dot / pixel : 100
+        context.interpolationQuality = pixels > 2.5 || (pixels > 0.5 && abs(pixels - pixels.rounded()) < 0.001) ? .none : .high
+        context.setShouldAntialias(false)
+        context.translateBy(x: Double(left) * dot, y: Double(top + height) * dot)
+        context.scaleBy(x: 1, y: -1)
+        context.draw(image, in: CGRect(x: 0, y: 0, width: Double(width) * dot, height: Double(height) * dot))
+    }
+
+    private func drawPlain(_ panel: Panel, in context: CGContext, hidden: TextTarget?) {
         NSGraphicsContext.saveGraphicsState()
         defer { NSGraphicsContext.restoreGraphicsState() }
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
