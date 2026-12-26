@@ -234,8 +234,8 @@ public struct PageRenderer {
         if calendar.showsTitle { drawLine(calendar.title(locale: locale), calendar.titleStyle, in: layout.title, context) }
         drawWeekdays(of: calendar, in: layout.weekdays, context)
         for month in layout.months { draw(month, context) }
-        // Beside the text, a week's dates are in the middle, below their names.
-        let isBeside = calendar.span == .week && layout.columns.count == 3
+        // Beside the text, a week's dates and a day's hours are in the middle.
+        let isBeside = layout.columns.count == 3
         for day in layout.days {
             let contents = calendar[day: day.cell.key]
             if day.isWritable, let fill = contents.fill {
@@ -248,7 +248,7 @@ public struct PageRenderer {
                 if !day.cell.isInMonth { style.color.alpha = 90 }
                 if isBeside {
                     style.alignment = .center
-                    drawLine(String(day.cell.day), style, in: day.number, context)
+                    drawLine(calendar.label(of: day.cell, locale: locale), style, in: day.number, context)
                 } else {
                     draw(StyledText(String(day.cell.day), style), in: day.number, clip: day.frame, context)
                 }

@@ -306,26 +306,28 @@ private struct CalendarControls: View {
             SpanPicker(calendar: $calendar)
             CalendarDate(calendar: $calendar)
         }
-        if let day, calendar.isWritable(day), let number = Int(day.suffix(2)) {
-            Section("Day \(number)") {
+        if let day, let cell = calendar.cells.first(where: { $0.key == day && calendar.isWritable($0) }) {
+            Section(calendar.span == .day ? calendar.label(of: cell) : "Day \(cell.day)") {
                 StyleControls(style: Binding { calendar[day: day].style ?? calendar.noteStyle } set: { calendar[day: day].style = $0 })
                 OptionalColor("Background", color: $calendar[day: day].fill, initial: .paleGray)
                 if calendar[day: day].style != nil {
-                    Button("Use the Look of the Other Days") { calendar[day: day].style = nil }
+                    Button(calendar.span == .day ? "Use the Look of the Other Hours" : "Use the Look of the Other Days") { calendar[day: day].style = nil }
                 }
             }
         }
-        Section("Days") {
-            FirstWeekdayPicker(calendar: $calendar)
+        Section(calendar.span == .day ? "Hours" : "Days") {
+            if calendar.span == .day { HourControls(calendar: $calendar) } else { FirstWeekdayPicker(calendar: $calendar) }
             if calendar.span == .month {
                 Toggle("Dates of neighboring months", isOn: $calendar.showsNeighborDays)
                 Toggle("Write in neighboring months", isOn: $calendar.writesInNeighborDays)
                 Toggle("Always six weeks", isOn: $calendar.alwaysSixWeeks)
             }
-            StyleColor("Sundays", color: Binding { calendar.sundayColor } set: {
-                calendar.sundayColor = $0
-                calendar.sundayNameColor = nil
-            })
+            if calendar.span != .day {
+                StyleColor("Sundays", color: Binding { calendar.sundayColor } set: {
+                    calendar.sundayColor = $0
+                    calendar.sundayNameColor = nil
+                })
+            }
             StyleColor("Lines", color: $calendar.lineColor)
             LabeledContent("Line thickness") {
                 TextField("Line thickness", value: Binding { calendar.lineWidth } set: { calendar.lineWidth = min(max($0, 0.25), 12) },
@@ -339,9 +341,9 @@ private struct CalendarControls: View {
             if calendar.showsTitle { StyleControls(style: $calendar.titleStyle) }
         }
         if calendar.span == .year { Section("Month Names") { StyleControls(style: $calendar.monthStyle) } }
-        Section("Weekday Names") { StyleControls(style: $calendar.weekdayStyle) }
-        Section("Dates") { StyleControls(style: $calendar.numberStyle, aligns: false) }
-        if calendar.span != .year { Section("Text in Days") { StyleControls(style: $calendar.noteStyle) } }
+        if calendar.span != .day { Section("Weekday Names") { StyleControls(style: $calendar.weekdayStyle) } }
+        Section(calendar.span == .day ? "Times" : "Dates") { StyleControls(style: $calendar.numberStyle, aligns: false) }
+        if calendar.span != .year { Section(calendar.span == .day ? "Text in Hours" : "Text in Days") { StyleControls(style: $calendar.noteStyle) } }
     }
 }
 

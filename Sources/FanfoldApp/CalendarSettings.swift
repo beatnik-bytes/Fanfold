@@ -2,10 +2,13 @@ import FanfoldKit
 import SwiftUI
 
 extension CalendarGrid {
-    /// This year, month or week.
+    /// This year, month or week, or today.
     static func now(_ span: Span) -> CalendarGrid {
         let now = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: .now)
-        return CalendarGrid(span, year: now.year ?? 2026, month: now.month ?? 1, day: now.day ?? 1, firstWeekday: Calendar.current.firstWeekday)
+        var calendar = CalendarGrid(span, year: now.year ?? 2026, month: now.month ?? 1, day: now.day ?? 1, firstWeekday: Calendar.current.firstWeekday)
+        // "j" is the hour as this Mac shows it, with "a" for AM and PM.
+        calendar.usesTwentyFourHours = DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: .current)?.contains("a") == false
+        return calendar
     }
 }
 
@@ -31,7 +34,22 @@ struct FirstWeekdayPicker: View {
     }
 }
 
-/// Chooses the year, the month or the week, with arrows to the ones before and after.
+/// The rows of a day.
+struct HourControls: View {
+    @Binding var calendar: CalendarGrid
+
+    var body: some View {
+        Picker("First hour", selection: Binding { calendar.firstHour } set: { calendar.setHours(from: $0, to: calendar.lastHour) }) {
+            ForEach(0..<24, id: \.self) { Text(calendar.hourName($0)) }
+        }
+        Picker("Last hour", selection: Binding { calendar.lastHour } set: { calendar.setHours(from: min(calendar.firstHour, $0), to: $0) }) {
+            ForEach(0..<24, id: \.self) { Text(calendar.hourName($0)) }
+        }
+        Toggle("24-hour clock", isOn: $calendar.usesTwentyFourHours)
+    }
+}
+
+/// Chooses the year, the month, the week or the day, with arrows to the ones before and after.
 struct CalendarDate: View {
     @Binding var calendar: CalendarGrid
     private static let months = DateFormatter().standaloneMonthSymbols ?? []
@@ -45,9 +63,9 @@ struct CalendarDate: View {
             case .month:
                 Picker("Month", selection: $calendar.month) { ForEach(1...12, id: \.self) { Text(Self.months[$0 - 1]) } }
                 year
-            case .week:
+            case .week, .day:
                 // The calendar counts its days in Greenwich, wherever the Mac is.
-                DatePicker("A day of the week", selection: $calendar.date, displayedComponents: .date)
+                DatePicker(calendar.span == .week ? "A day of the week" : "Day", selection: $calendar.date, displayedComponents: .date)
                     .environment(\.timeZone, .gmt)
                     .environment(\.calendar, CalendarGrid.gregorian)
             }

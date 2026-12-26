@@ -3,10 +3,13 @@
 **Status:** Cards, banners, headlines in shapes, and the old app's borders and lines work in the app and in tests. Quarter-fold and half-fold cards printed and folded successfully (2026-12-24); banners and calendars not tried on paper yet.
 
 ## Now
-- The five agreed steps are done and tested. `build/Fanfold.app` is current as of cb48851 and open for the user to try.
+- The five agreed steps are done and tested. `build/Fanfold.app` is from cb48851, before day calendars, and the user has it open:
+  ask them to quit it, then `./build.sh`.
 - Nothing running. The folder is still `Printshop` (as in mac-build-kit's `projects.txt`); only the app is called Fanfold.
 
 ## Done lately
+- Day calendars: a row per hour (first and last hour, 12 or 24-hour clock) under an "All day" row, whose note is the one in the month and week. Document
+  format version 10. Drawn offscreen, not tried in the running app.
 - Year and week calendars (`CalendarGrid.swift`, was `MonthCalendar`; `CalendarSettings.swift`): one object that shows a year, a month or a week, with the
   notes by date, so they are the same in a month and its weeks. A tall week has a row per day, a wide one a column. Start step with a preview; Insert >
   Calendar. Document format version 9. Old projects only have month calendars. Drawn offscreen, not tried in the running app.
@@ -67,7 +70,7 @@ Later: M6, dot matrix and retro mode. Fix what the user finds on paper first.
 
 ## Waiting on the user
 - Try a year and a week calendar, and a long quote with smaller letters.
-- What next: day calendars by the hour, or M6 (dot matrix and retro mode)?
+- Quit Fanfold for the version with day calendars. Then M6 (dot matrix and retro mode) is next.
 - Try Shift-click, the Arrange menu, and dragging a guide. (A ready-made card looked okay to them, 2026-12-24.)
 - Try Insert > Shape, and with nothing selected the Background part of the inspector.
 - Quarter-fold and half-fold cards both print right (2026-12-24, the half-fold on the Dell, a side at a time with the inside turned, now the

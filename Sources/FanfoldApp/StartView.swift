@@ -20,7 +20,7 @@ struct StartView: View {
                 Text("What would you like to make?").font(.title2.bold())
                 HStack(spacing: 16) {
                     tile("Greeting Card", "Folds from one sheet", "greetingcard") { step = .card }
-                    tile("Calendar", "A year, a month or a week", "calendar") { step = .calendar }
+                    tile("Calendar", "A year, month, week or day", "calendar") { step = .calendar }
                     tile("Banner", "Sheets taped end to end", "flag") { step = .banner }
                     tile("Sign", "One blank page", "doc") { start(nil) }
                 }
@@ -114,8 +114,9 @@ private struct CalendarStart: View {
                         Text("Wide").tag(Project.Orientation.wide)
                     }
                     .pickerStyle(.segmented)
-                    FirstWeekdayPicker(calendar: $calendar)
-                    Text(calendar.span == .year ? "The days of a year are too small to write in." : "Double-click a day to write in it.")
+                    if calendar.span == .day { HourControls(calendar: $calendar) } else { FirstWeekdayPicker(calendar: $calendar) }
+                    Text(calendar.span == .year ? "The days of a year are too small to write in."
+                        : calendar.span == .day ? "Double-click an hour to write in it." : "Double-click a day to write in it.")
                         .font(.callout).foregroundStyle(.secondary)
                 }
                 .frame(width: 340)

@@ -1,10 +1,10 @@
 import CoreGraphics
 import Foundation
 
-/// A year, a month or a week, with what is written in its days.
+/// A year, a month, a week or a day, with what is written in its days and hours.
 public struct CalendarGrid: Codable, Equatable, Sendable {
     public enum Span: String, Codable, CaseIterable, Sendable {
-        case year, month, week
+        case year, month, week, day
 
         /// The sizes a new calendar has.
         var look: (weekday: Double, number: Double, note: Double) {
@@ -12,6 +12,7 @@ public struct CalendarGrid: Codable, Equatable, Sendable {
             case .year: (9, 11, 11)
             case .month: (13, 13, 11)
             case .week: (15, 26, 14)
+            case .day: (13, 14, 14)
             }
         }
     }
@@ -70,7 +71,7 @@ public struct CalendarGrid: Codable, Equatable, Sendable {
     }
     public var year: Int
     public var month: Int
-    /// A day of the week shown; only weeks use it. Past the end of the month it means its last day.
+    /// The day shown, or one of the week shown. Past the end of the month it means its last day.
     public var day: Int
     /// 1 is Sunday, as in Foundation's Calendar.
     public var firstWeekday: Int
@@ -95,7 +96,11 @@ public struct CalendarGrid: Codable, Equatable, Sendable {
     public var alwaysSixWeeks = false
     /// Whether the squares before the 1st and after the last day can be written in, whether or not they show their dates.
     public var writesInNeighborDays = false
-    /// By date ("2026-10-31"), so a day's text stays with its date when the month is changed and comes back with it.
+    /// The hours a day has rows for, the last one included.
+    public private(set) var firstHour = 8
+    public private(set) var lastHour = 18
+    public var usesTwentyFourHours = false
+    /// By date ("2026-10-31"), or by date and hour ("2026-10-31T09"), so a day's text stays with its date when the month is changed and comes back with it.
     public private(set) var days: [String: Day] = [:]
 
     public init(_ span: Span = .month, year: Int, month: Int = 1, day: Int = 1, firstWeekday: Int = 1) {
@@ -106,15 +111,17 @@ public struct CalendarGrid: Codable, Equatable, Sendable {
         self.firstWeekday = firstWeekday
         weekdayStyle = TextStyle(size: span.look.weekday, bold: true, alignment: .center)
         numberStyle = TextStyle(size: span.look.number, bold: true)
-        noteStyle = TextStyle(size: span.look.note, alignment: .center)
+        // Appointments are read as a list.
+        noteStyle = TextStyle(size: span.look.note, alignment: span == .day ? .left : .center)
     }
 
-    /// Version 2 had none of the settings that are optional here, and versions before 9 only months.
+    /// Version 2 had none of the settings that are optional here, versions before 9 only months, and version 9 no hours.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         span = try container.decodeIfPresent(Span.self, forKey: .span) ?? .month
         day = try container.decodeIfPresent(Int.self, forKey: .day) ?? 1
         monthStyle = try container.decodeIfPresent(TextStyle.self, forKey: .monthStyle) ?? Self.monthLook
+        usesTwentyFourHours = try container.decodeIfPresent(Bool.self, forKey: .usesTwentyFourHours) ?? false
         year = try container.decode(Int.self, forKey: .year)
         month = try container.decode(Int.self, forKey: .month)
         firstWeekday = try container.decode(Int.self, forKey: .firstWeekday)
@@ -132,6 +139,13 @@ public struct CalendarGrid: Codable, Equatable, Sendable {
         framesWeekdays = try container.decodeIfPresent(Bool.self, forKey: .framesWeekdays) ?? false
         alwaysSixWeeks = try container.decodeIfPresent(Bool.self, forKey: .alwaysSixWeeks) ?? false
         writesInNeighborDays = try container.decodeIfPresent(Bool.self, forKey: .writesInNeighborDays) ?? false
+        setHours(from: try container.decodeIfPresent(Int.self, forKey: .firstHour) ?? 8, to: try container.decodeIfPresent(Int.self, forKey: .lastHour) ?? 18)
+    }
+
+    /// What is written in hours that are no longer shown is kept.
+    public mutating func setHours(from first: Int, to last: Int) {
+        firstHour = min(max(first, 0), 23)
+        lastHour = min(max(last, firstHour), 23)
     }
 
     public func styled(day key: String) -> StyledText {
@@ -153,12 +167,12 @@ public struct CalendarGrid: Codable, Equatable, Sendable {
         (year, month) = (index / 12, index % 12 + 1)
     }
 
-    /// To the next years, months or weeks, or back.
+    /// To the next years, months, weeks or days, or back.
     public mutating func move(by count: Int) {
         switch span {
         case .year: year = min(max(year + count, 1), 9999)
         case .month: move(byMonths: count)
-        case .week: date = Self.gregorian.date(byAdding: .day, value: 7 * count, to: date) ?? date
+        case .week, .day: date = Self.gregorian.date(byAdding: .day, value: (span == .week ? 7 : 1) * count, to: date) ?? date
         }
     }
 
@@ -199,6 +213,7 @@ public struct CalendarGrid: Codable, Equatable, Sendable {
         switch span {
         case .year: return Self.formatter("yyyy", locale).string(from: Self.date(year, 1, 1))
         case .month: return Self.formatter("MMMMyyyy", locale).string(from: Self.date(year, month, 1))
+        case .day: return Self.formatter("EEEEMMMMdyyyy", locale).string(from: date)
         case .week:
             let formatter = DateIntervalFormatter()
             formatter.calendar = Self.gregorian
@@ -223,7 +238,7 @@ public struct CalendarGrid: Codable, Equatable, Sendable {
         let names = switch span {
         case .year: formatter.veryShortStandaloneWeekdaySymbols ?? []
         case .month: formatter.shortStandaloneWeekdaySymbols ?? []
-        case .week: formatter.standaloneWeekdaySymbols ?? []
+        case .week, .day: formatter.standaloneWeekdaySymbols ?? []
         }
         return (0..<7).map { names[(firstWeekday - 1 + $0) % 7] }
     }
@@ -231,13 +246,16 @@ public struct CalendarGrid: Codable, Equatable, Sendable {
     public struct Cell: Equatable, Sendable {
         public var key: String
         public var day: Int
+        /// Only in a day, whose first row is for the whole of it.
+        public var hour: Int?
         public var isInMonth: Bool
         public var isSunday: Bool
         public var row: Int
         public var column: Int
     }
 
-    /// Whole weeks: four to six rows of seven, with the neighboring months' days at the ends. A week is one row, and a year has its days in `months`.
+    /// Whole weeks: four to six rows of seven, with the neighboring months' days at the ends. A week is one row, a day has a row
+    /// for itself and one for each hour, and a year has its days in `months`.
     public var cells: [Cell] {
         switch span {
         case .year: []
@@ -248,7 +266,29 @@ public struct CalendarGrid: Codable, Equatable, Sendable {
             return Cell(key: Self.key(year: parts.year ?? 0, month: parts.month ?? 0, day: parts.day ?? 0), day: parts.day ?? 0,
                         isInMonth: true, isSunday: parts.weekday == 1, row: 0, column: index)
         }
+        case .day: dayCells
         }
+    }
+
+    private var dayCells: [Cell] {
+        let parts = Self.gregorian.dateComponents([.year, .month, .day], from: date), number = parts.day ?? 0
+        let key = Self.key(year: parts.year ?? 0, month: parts.month ?? 0, day: number)
+        return [Cell(key: key, day: number, isInMonth: true, isSunday: false, row: 0, column: 0)] + (firstHour...lastHour).map {
+            Cell(key: key + String(format: "T%02d", $0), day: number, hour: $0, isInMonth: true, isSunday: false, row: $0 - firstHour + 1, column: 0)
+        }
+    }
+
+    /// The date in a square, or the time beside a row of a day.
+    public func label(of cell: Cell, locale: Locale = .current) -> String {
+        guard span == .day else { return String(cell.day) }
+        return cell.hour.map { hourName($0, locale: locale) } ?? "All day"
+    }
+
+    public func hourName(_ hour: Int, locale: Locale = .current) -> String {
+        if usesTwentyFourHours { return String(format: "%d:00", hour) }
+        let formatter = Self.formatter("h", locale)
+        formatter.dateFormat = "h a"
+        return formatter.string(from: Date(timeIntervalSinceReferenceDate: Double(hour) * 3600))
     }
 
     /// The months of its year, all with six rows so that they line up.
@@ -289,6 +329,7 @@ public struct CalendarGrid: Codable, Equatable, Sendable {
 }
 
 /// Where the parts of a calendar are on the page. A week has its days side by side in a wide frame, and one below the other in a tall one.
+/// A day's hours are always below each other.
 public struct CalendarLayout: Sendable {
     public struct Placed: Sendable {
         public var cell: CalendarGrid.Cell
@@ -332,7 +373,7 @@ public struct CalendarLayout: Sendable {
     public init(_ calendar: CalendarGrid, in frame: CGRect) {
         let titleHeight = calendar.showsTitle ? calendar.titleStyle.size * 1.5 : 0
         let isTall = frame.height > frame.width
-        if calendar.span == .year || calendar.span == .week && isTall {
+        if calendar.span == .year || calendar.span == .day || calendar.span == .week && isTall {
             let (title, grid) = frame.divided(atDistance: min(titleHeight, frame.height / 2), from: .minYEdge)
             self.title = title
             self.grid = grid
@@ -347,15 +388,16 @@ public struct CalendarLayout: Sendable {
                 (weekdays, days, rows, columns) = ([], [], [], [])
                 return
             }
-            let height = grid.height / 7, side = grid.width * 0.22
-            let nameHeight = min(calendar.weekdayStyle.size * 1.6, height / 2)
+            let cells = calendar.cells, isDay = calendar.span == .day
+            let height = grid.height / CGFloat(cells.count), side = grid.width * (isDay ? 0.16 : 0.22)
+            let nameHeight = isDay ? 0 : min(calendar.weekdayStyle.size * 1.6, height / 2)
             months = []
-            rows = (0...7).map { grid.minY + CGFloat($0) * height }
+            rows = (0...cells.count).map { grid.minY + CGFloat($0) * height }
             columns = [grid.minX, grid.minX + side, grid.maxX]
             let lines = rows
-            weekdays = (0..<7).map { CGRect(x: grid.minX, y: lines[$0], width: side, height: nameHeight).insetBy(dx: min(3, side / 4), dy: 0) }
-            days = calendar.cells.map { cell in
-                let frame = CGRect(x: grid.minX, y: lines[cell.column], width: grid.width, height: height)
+            weekdays = (0..<(isDay ? 0 : 7)).map { CGRect(x: grid.minX, y: lines[$0], width: side, height: nameHeight).insetBy(dx: min(3, side / 4), dy: 0) }
+            days = cells.enumerated().map { index, cell in
+                let frame = CGRect(x: grid.minX, y: lines[index], width: grid.width, height: height)
                 let (label, rest) = frame.divided(atDistance: side, from: .minXEdge)
                 return Placed(cell: cell, isWritable: true, frame: frame,
                               number: CGRect(x: label.minX, y: label.minY + nameHeight, width: side, height: height - nameHeight).insetBy(dx: min(3, side / 4), dy: 0),

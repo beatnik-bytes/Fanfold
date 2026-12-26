@@ -89,7 +89,7 @@ final class CanvasTests: XCTestCase {
         XCTAssertEqual(bench.saved.media.keys.first?.hasSuffix(".jpg"), true)
     }
 
-    func testArrowsInAWeekAndAYear() throws {
+    func testArrowsInAWeekADayAndAYear() throws {
         let calendar = CalendarGrid(.week, year: 2026, month: 10, day: 14)
         let bench = Bench(ProjectPackage(project: .calendar(calendar)))
         let object = try XCTUnwrap(bench.saved.project.objects.first)
@@ -101,14 +101,25 @@ final class CanvasTests: XCTestCase {
         try bench.key("x")
         XCTAssertEqual(bench.state.editing, .day(object.id, "2026-10-15"))
         bench.canvas.stopEditing()
-        // A year has no days to write in, also not the one chosen before: arrows move it as a whole.
-        bench.canvas.edit { package in
-            guard case .calendar(var calendar) = package[object.id]?.content else { return }
-            calendar.span = .year
-            package[object.id]?.content = .calendar(calendar)
+        // In a day, down is the next hour.
+        func show(_ span: CalendarGrid.Span) {
+            bench.canvas.edit { package in
+                guard case .calendar(var calendar) = package[object.id]?.content else { return }
+                calendar.span = span
+                package[object.id]?.content = .calendar(calendar)
+            }
+            bench.canvas.package = bench.saved
+            bench.canvas.update()
         }
-        bench.canvas.package = bench.saved
-        bench.canvas.update()
+        show(.day)
+        bench.state.day = "2026-10-14"
+        try bench.key("\u{F701}", code: 125)
+        XCTAssertEqual(bench.state.day, "2026-10-14T08")
+        try bench.key("z")
+        XCTAssertEqual(bench.state.editing, .day(object.id, "2026-10-14T08"))
+        bench.canvas.stopEditing()
+        // A year has no days to write in, also not the one chosen before: arrows move it as a whole.
+        show(.year)
         try bench.key("y")
         XCTAssertNil(bench.state.editing)
         try bench.key("\u{F701}", code: 125)

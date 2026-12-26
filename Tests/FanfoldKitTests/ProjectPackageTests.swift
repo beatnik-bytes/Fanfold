@@ -14,6 +14,8 @@ private func wrapper(json: String) -> FileWrapper {
     calendar[day: "2026-10-30"] = .init(StyledText(pieces: [("Letter F\n", TextStyle(size: 8)), ("Party", TextStyle(size: 12, bold: true))]))
     (calendar.lineWidth, calendar.sundayNameColor, calendar.alwaysSixWeeks) = (2, .gray, true)
     (calendar.span, calendar.day, calendar.monthStyle.size) = (.week, 28, 17)
+    calendar.setHours(from: 6, to: 21)
+    calendar.usesTwentyFourHours = true
     let project = Project(kind: .calendar, paper: .a4, orientation: .wide, objects: [
         PageObject(frame: CGRect(x: 1, y: 2, width: 300, height: 400), content: .calendar(calendar)),
         PageObject(frame: CGRect(x: 5, y: 6, width: 70, height: 80), rotation: 15, opacity: 0.5,
@@ -48,7 +50,7 @@ private func wrapper(json: String) -> FileWrapper {
     #expect(objects.first?.content == .text(TextBox(text: "Closed", style: TextStyle(), vertical: .middle, border: .black)))
     guard case .calendar(let calendar) = objects.last?.content else { throw CancellationError() }
     #expect(calendar[day: "2026-10-31"].text == "Party")
-    #expect(calendar.span == .month && calendar.day == 1 && calendar.lineWidth == 1 && !calendar.alwaysSixWeeks && !calendar.writesInNeighborDays && !calendar.framesWeekdays)
+    #expect(calendar.span == .month && calendar.day == 1 && calendar.firstHour == 8 && calendar.lastHour == 18 && calendar.lineWidth == 1 && !calendar.alwaysSixWeeks && !calendar.writesInNeighborDays && !calendar.framesWeekdays)
 }
 
 @Test func picturesNoLongerOnThePageAreNotSaved() throws {

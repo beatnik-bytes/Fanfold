@@ -457,7 +457,7 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
     /// Arrows go from day to day in a calendar, and otherwise nudge the object.
     private func arrow(_ x: Double, _ y: Double, days: Int) {
         if let object = selected, case .calendar(let calendar) = object.content, let day {
-            state.day = calendar.day(after: day, by: calendar.span == .week ? days.signum() : days) ?? day
+            state.day = calendar.day(after: day, by: calendar.span == .month ? days : days.signum()) ?? day
             update()
         } else if !chosen.isEmpty {
             let ids = state.chosen
@@ -768,7 +768,7 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
             case .calendar(let calendar):
                 let month = element(.group, object.frame, calendar.title(), in: self)
                 month?.setAccessibilityChildren(CalendarLayout(calendar, in: object.frame).days.filter(\.isWritable).compactMap {
-                    element(.staticText, $0.frame, "\($0.cell.day) \(calendar[day: $0.cell.key].text)", in: month as Any)
+                    element(.staticText, $0.frame, "\(calendar.label(of: $0.cell)) \(calendar[day: $0.cell.key].text)", in: month as Any)
                 })
                 return month
             }

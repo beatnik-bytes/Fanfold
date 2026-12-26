@@ -48,6 +48,14 @@ private func october(_ note: String = "Field trip") throws -> (package: ProjectP
     #expect(day.note.insetBy(dx: -1, dy: -1).contains(try place(of: "Field trip", in: week)))
     #expect(day.frame.minX - 1 <= (try place(of: "Wednesday", in: week)).minX)
 
+    calendar.span = .day
+    calendar[day: "2026-10-14T15"].text = "Dentist"
+    package[object.id]?.content = .calendar(calendar)
+    let day3 = try #require(CalendarLayout(calendar, in: object.frame).days.first { $0.cell.hour == 15 })
+    let hours = PageRenderer(package, locale: english).pdf()
+    #expect(day3.note.insetBy(dx: -1, dy: -1).contains(try place(of: "Dentist", in: hours)))
+    #expect(day3.number.insetBy(dx: -1, dy: -1).contains(try place(of: "3 PM", in: hours)))
+
     calendar.span = .year
     package[object.id]?.content = .calendar(calendar)
     let year = PageRenderer(package, locale: english).pdf(), text = PDFDocument(data: year)?.string ?? ""

@@ -134,3 +134,42 @@ func weeksAndYearsFillTheFrame(size: CGSize) throws {
         for other in year.months[(index + 1)...] { #expect(!month.name.intersects(other.name) && !other.days.contains { $0.frame.intersects(month.name) }) }
     }
 }
+
+@Test func aDayHasItsHoursAndSharesItsNote() throws {
+    var calendar = CalendarGrid(year: 2026, month: 10, day: 14)
+    calendar[day: "2026-10-14"].text = "Field trip"
+    calendar.span = .day
+    calendar.setHours(from: 9, to: 12)
+    #expect(calendar.cells.map(\.key) == ["2026-10-14", "2026-10-14T09", "2026-10-14T10", "2026-10-14T11", "2026-10-14T12"])
+    #expect(calendar.cells.map { calendar.label(of: $0, locale: english) } == ["All day", "9 AM", "10 AM", "11 AM", "12 PM"])
+    #expect(calendar.hourName(0, locale: english) == "12 AM")
+    #expect(calendar[day: "2026-10-14"].text == "Field trip" && calendar.title(locale: english) == "Wednesday, October 14, 2026")
+    calendar.usesTwentyFourHours = true
+    #expect(calendar.label(of: try #require(calendar.cells.last), locale: english) == "12:00")
+
+    calendar[day: "2026-10-14T12"].text = "Lunch"
+    #expect(calendar.day(after: "2026-10-14", by: 1) == "2026-10-14T09" && calendar.day(after: "2026-10-14T12", by: 1) == nil)
+    // The next day has its own hours, and hours that aren't shown keep their text.
+    calendar.move(by: 1)
+    #expect(calendar.day == 15 && calendar.cells.allSatisfy { calendar[day: $0.key].text.isEmpty })
+    calendar.move(by: -1)
+    calendar.setHours(from: 20, to: 10)
+    #expect(calendar.firstHour == 20 && calendar.lastHour == 20 && !calendar.isWritable("2026-10-14T12"))
+    calendar.setHours(from: -3, to: 99)
+    #expect(calendar.cells.count == 25 && calendar[day: "2026-10-14T12"].text == "Lunch")
+    // An hour's text isn't in the month.
+    calendar.span = .month
+    #expect(calendar.cells.filter { !calendar[day: $0.key].text.isEmpty }.map(\.key) == ["2026-10-14"])
+}
+
+@Test(arguments: [CGSize(width: 540, height: 720), CGSize(width: 720, height: 540), CGSize(width: 60, height: 40)])
+func hoursFillTheFrame(size: CGSize) throws {
+    let frame = CGRect(origin: CGPoint(x: 36, y: 36), size: size)
+    let layout = CalendarLayout(CalendarGrid(.day, year: 2026, month: 10), in: frame), last = try #require(layout.days.last)
+    #expect(layout.days.count == 12 && layout.weekdays.isEmpty)
+    #expect(abs(last.frame.maxX - frame.maxX) < 0.01 && abs(last.frame.maxY - frame.maxY) < 0.01)
+    for day in layout.days {
+        #expect(layout.day(at: day.note.center)?.cell.key == day.cell.key)
+        #expect(day.frame.insetBy(dx: -0.01, dy: -0.01).contains(day.note.union(day.number)) && !day.note.intersects(day.number))
+    }
+}
