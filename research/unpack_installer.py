@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unpack The Print Shop 2 from its installer, using the catalogue catalog.m writes.
+"""Unpack The Print Shop 2 from its installer, using the catalog catalog.m writes.
 Usage: unpack_installer.py catalog.txt.xml Archive.zp OUTDIR
 Each fork is one zlib stream (or stored bytes) at OffsLO, Length bytes long. Resource forks go to NAME.rsrc-fork."""
 import sys, os, re, zlib, plistlib

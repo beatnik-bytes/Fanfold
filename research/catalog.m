@@ -1,4 +1,4 @@
-// Prints the installer catalogue (an NSArchiver typedstream) as text. Usage: catalog Archive.plist
+// Prints the installer catalog (an NSArchiver typedstream) as text. Usage: catalog Archive.plist
 #import <Foundation/Foundation.h>
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
 int main(int c,char**v){@autoreleasepool{

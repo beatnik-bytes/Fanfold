@@ -7,6 +7,7 @@
 - Nothing running. The folder is still `Printshop` (as in mac-build-kit's `projects.txt`); only the app is called Fanfold.
 
 ## Done lately
+- 2027-01-02 US spelling throughout (names of other makers and Apple's API kept), and a `CLAUDE.md`. It builds; nothing works differently.
 - Retro look (`Retro.swift`, `drawDots` in `PageRenderer`): in the inspector with nothing selected; three dot sizes, seven ribbons, patterns. Screen, PDF and
   paper alike; `fanfold-tool retro`. Document format version 12. Drawn offscreen, not tried in the running app or on paper.
 - Pictures (and shapes, text boxes, groups) on a day of a calendar go with its date between month, week and day, and are hidden while it isn't shown
