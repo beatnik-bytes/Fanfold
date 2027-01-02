@@ -1,7 +1,7 @@
 #!/bin/bash
 # build.sh: builds this project's Mac app and, on request, a DMG to install it from.
 #
-# Every project has this same script with the same options (mac-build-kit, version 3); what is particular to
+# Every project has this same script with the same options (mac-build-kit, version 4); what is particular to
 # the project (its app's name, how it is compiled and bundled, its signing default) is in build-config.sh
 # beside it. Don't edit this copy: change the master in mac-build-kit and run its sync.sh.
 #
@@ -39,7 +39,8 @@
 #                     xcrun notarytool store-credentials <profile> --apple-id <Apple ID> --team-id <team ID>
 set -euo pipefail
 
-KIT_VERSION=3
+KIT_VERSION=4
+OLDEST_MACOS=15   # every app must run on this macOS: the last one for the 2018 MacBook Pro
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
 BUILD_DIR="$ROOT/build"
@@ -240,6 +241,21 @@ check_archs() {
   [ "$bad" = 0 ] || die "$app isn't built for $want throughout (above: the files that differ)"
 }
 
+# Every executable and library in the app, and the app itself, must run on macOS $OLDEST_MACOS.
+check_macos() {
+  local app="$1" f have bad=0
+  have="$("$PB" -c "Print :LSMinimumSystemVersion" "$app/Contents/Info.plist" 2>/dev/null || true)"
+  if [ -n "$have" ] && [ "${have%%.*}" -gt "$OLDEST_MACOS" ]; then echo "  Info.plist: macOS $have" >&2; bad=1; fi
+  while IFS= read -r f; do
+    lipo -archs "$f" > /dev/null 2>&1 || continue   # not a Mach-O file
+    for have in $(vtool -show-build "$f" 2>/dev/null \
+        | awk '/LC_VERSION_MIN_MACOSX/ { old = 1 } $1 == "minos" || (old && $1 == "version") { print $2; old = 0 }' | sort -u); do
+      [ "${have%%.*}" -le "$OLDEST_MACOS" ] || { echo "  ${f#"$app"/}: macOS $have" >&2; bad=1; }
+    done
+  done < <(find "$app/Contents" -type f \( -name '*.dylib' -o -name '*.so' -o -perm -0100 \))
+  [ "$bad" = 0 ] || die "$app needs a newer macOS than $OLDEST_MACOS (above: what does)"
+}
+
 check_signature() {
   local app="$1" info
   codesign --verify --deep --strict "$app" || die "$app fails signature verification"
@@ -313,6 +329,7 @@ build_target() {
   build_app
   [ -d "$APP" ] || die "build_app made no $APP"
   check_archs "$APP"
+  check_macos "$APP"
 
   if [ "$SELF_SIGNED" = 1 ]; then
     step "Signed by the project's build ($SIGNED_WITH)"

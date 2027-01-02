@@ -60,7 +60,7 @@ struct EditorView: View {
                 ToolbarItem {
                     Toggle("Art", systemImage: "photo.stack", isOn: Bindable(state).showsArt).help("Show or hide the art library")
                 }
-                ToolbarSpacer(.fixed)
+                if #available(macOS 26, *) { ToolbarSpacer(.fixed) }
                 ToolbarItemGroup {
                     Button("Text", systemImage: "textformat") { editor.addText() }
                         .help("Add a text box")
@@ -75,7 +75,7 @@ struct EditorView: View {
                     Button("Print", systemImage: "printer") { editor.print() }
                         .help("Print")
                 }
-                ToolbarSpacer(.fixed)
+                if #available(macOS 26, *) { ToolbarSpacer(.fixed) }
                 ToolbarItem {
                     Button("Inspector", systemImage: "sidebar.trailing") { showsInspector.toggle() }
                         .help("Show or hide the inspector")

@@ -5,7 +5,7 @@ let strict: [SwiftSetting] = [.treatAllWarnings(as: .error)]
 
 let package = Package(
     name: "Fanfold",
-    platforms: [.macOS(.v26)],
+    platforms: [.macOS(.v15)],
     targets: [
         .target(name: "FanfoldKit", swiftSettings: strict),
         .executableTarget(name: "FanfoldApp", dependencies: ["FanfoldKit"], swiftSettings: strict),

@@ -49,7 +49,7 @@ border, background, calendar grid. All have position, size, rotation, opacity, s
 
 ## 4. How it is built
 
-- Swift 6 and SwiftPM, macOS 26 or later, arm64 by default. SwiftUI for windows and inspectors; an AppKit view for the
+- Swift 6 and SwiftPM, macOS 15 or later (the 2018 MacBook Pro's last), for the Mac it is built on by default. SwiftUI for windows and inspectors; an AppKit view for the
   canvas and AppKit printing, where SwiftUI falls short. No third-party packages.
 - **Build:** mac-build-kit. `build.sh` copied by its `sync.sh`, our own `build-config.sh` (ad hoc signing), and a line in
   its `projects.txt`. Warnings are errors.

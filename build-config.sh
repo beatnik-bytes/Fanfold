@@ -24,7 +24,7 @@ build_app() {
   local partial; partial="$(mktemp)"
   mkdir -p "$APP/Contents/Resources"
   xcrun actool Resources/Fanfold.icon --compile "$APP/Contents/Resources" --app-icon Fanfold --platform macosx \
-    --minimum-deployment-target 26.0 --output-partial-info-plist "$partial" --errors --warnings >/dev/null
+    --minimum-deployment-target 15.0 --output-partial-info-plist "$partial" --errors --warnings >/dev/null
   rm -f "$partial"
   [[ -s "$APP/Contents/Resources/Assets.car" && -s "$APP/Contents/Resources/Fanfold.icns" ]] || { echo "the icon was not built" >&2; return 1; }
 }
